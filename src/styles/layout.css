@@ -1,0 +1,133 @@
+/* ==========================================================================
+   Page layout. Desktop-first grid, degrading to a single column at phone
+   width. Nothing ever scrolls horizontally.
+   ========================================================================== */
+
+.app {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--panel-width);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'header header header'
+    'rail   map    panel';
+}
+
+.app-header {
+  grid-area: header;
+  border-bottom: var(--hairline) solid var(--ink);
+  background: var(--surface);
+}
+
+.control-rail {
+  grid-area: rail;
+  border-right: var(--border);
+  background: var(--surface);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.map-region {
+  grid-area: map;
+  position: relative;
+  min-width: 0;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+}
+
+.analysis-panel {
+  grid-area: panel;
+  border-left: var(--border);
+  background: var(--surface);
+  overflow-y: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The two map canvases in compare mode. */
+.map-pair {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.map-pair.is-compare {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--hairline);
+  background: var(--rule);
+}
+
+.map-frame {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper);
+}
+
+.map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- 1280px and below: analysis panel moves under the map --------------- */
+
+@media (max-width: 1279px) {
+  .app {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+    grid-template-rows: auto minmax(520px, 1fr) auto;
+    grid-template-areas:
+      'header header'
+      'rail   map'
+      'panel  panel';
+  }
+
+  .analysis-panel {
+    border-left: 0;
+    border-top: var(--hairline) solid var(--ink);
+  }
+}
+
+/* ---- 880px and below: one column --------------------------------------- */
+
+@media (max-width: 879px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas:
+      'header'
+      'rail'
+      'map'
+      'panel';
+  }
+
+  .control-rail {
+    border-right: 0;
+    border-bottom: var(--border);
+    gap: var(--space-4);
+  }
+
+  .map-region {
+    height: 60vh;
+    min-height: 360px;
+  }
+
+  /* Side-by-side maps stack at phone width. */
+  .map-pair.is-compare {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .control-rail,
+  .panel-body {
+    padding: var(--space-3);
+  }
+}
