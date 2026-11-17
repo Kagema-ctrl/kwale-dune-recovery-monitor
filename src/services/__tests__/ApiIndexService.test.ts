@@ -203,7 +203,7 @@ describe('ApiIndexService error handling', () => {
     const fetchImpl = vi.fn(async () => jsonResponse(META));
     const service = makeService(fetchImpl as never);
     await service.getMeta();
-    const init = fetchImpl.mock.calls[0][1] as RequestInit;
-    expect(init.signal).toBeInstanceOf(AbortSignal);
+    const call = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(call[1].signal).toBeInstanceOf(AbortSignal);
   });
 });

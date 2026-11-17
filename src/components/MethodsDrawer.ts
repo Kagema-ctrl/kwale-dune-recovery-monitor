@@ -1,0 +1,238 @@
+/**
+ * Methods drawer: the study's method statement, kept beside the figures so a
+ * reader can check how a number was produced.
+ *
+ * Content comes from /api/meta and /api/scenes, not from hard-coded text, so
+ * the drawer always describes what the engine actually did.
+ */
+
+import { MONTH_ABBR, YEAR_END, YEAR_START, YEARS, seasonWindowLabel } from '../config/app';
+import { INDEX_DOMAIN, INDEX_FORMULA } from '../config/palette';
+import type { AppController } from '../state/controller';
+import { formatIndex, formatPercent } from '../utils/format';
+import { el, replace } from '../ui/dom';
+
+export function MethodsDrawer(controller: AppController): HTMLElement[] {
+  const backdrop = el('div', { class: 'methods-backdrop' });
+  backdrop.hidden = true;
+  backdrop.addEventListener('click', () => controller.setMethodsOpen(false));
+
+  const close = el('button', { type: 'button', text: 'Close' });
+  close.addEventListener('click', () => controller.setMethodsOpen(false));
+
+  const content = el('div', { class: 'methods-content' });
+
+  const drawer = el(
+    'aside',
+    {
+      class: 'methods-drawer',
+      id: 'methods-drawer',
+      role: 'dialog',
+      'aria-modal': 'false',
+      'aria-label': 'Methods',
+      tabindex: '-1',
+    },
+    [
+      el('div', { class: 'methods-head' }, [
+        el('h2', { text: 'Methods' }),
+        close,
+      ]),
+      content,
+    ],
+  );
+  drawer.hidden = true;
+
+  drawer.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') controller.setMethodsOpen(false);
+  });
+
+  const render = () => {
+    const state = controller.state;
+    const meta = state.meta;
+
+    const sections: Node[] = [];
+
+    sections.push(
+      section('Data source', [
+        definitions([
+          ['Sensors', meta ? meta.collection.join(', ') : 'awaiting /api/meta'],
+          ['Resolution', 'Landsat 30 m, surface reflectance'],
+          ['Processing', 'Google Earth Engine, server-side; this front end only reads results'],
+          ['Provenance', state.isSample ? 'SAMPLE DATA — synthetic values from the mock service' : state.sourceLabel],
+        ]),
+      ]),
+    );
+
+    sections.push(
+      section('Season window', [
+        el('p', {
+          text: meta
+            ? `${MONTH_ABBR[meta.season.startMonth - 1]}–${MONTH_ABBR[meta.season.endMonth - 1]} of each year, ${YEAR_START}–${YEAR_END}. ` +
+              'The dry-season window limits phenological variation between years, so a change in the index is more likely to reflect a change in cover than in rainfall timing.'
+            : `${seasonWindowLabel()} of each year, ${YEAR_START}–${YEAR_END}.`,
+        }),
+      ]),
+    );
+
+    sections.push(
+      section('Cloud rule', [
+        el('p', { text: meta?.cloudRule ?? 'awaiting /api/meta' }),
+      ]),
+    );
+
+    sections.push(
+      section('Compositing', [
+        el('p', {
+          text:
+            `Per-pixel ${meta?.composite ?? 'median'} across all scenes that pass the cloud rule in the ` +
+            'season window. The median resists residual cloud and haze better than a mean. ' +
+            'Water bodies in water.geojson are masked and excluded from every statistic.',
+        }),
+      ]),
+    );
+
+    sections.push(
+      section('Indices', [
+        el('div', { class: 'formula', text: INDEX_FORMULA.NDVI }),
+        el('div', { class: 'formula', text: INDEX_FORMULA.SAVI }),
+        el('p', {
+          class: 'hint',
+          text:
+            'SAVI uses a soil-adjustment factor L = 0.5, appropriate where rehabilitated dunes still ' +
+            'show bare sand between plants. Display domains are clamped: NDVI ' +
+            `${formatIndex(INDEX_DOMAIN.NDVI[0])} to ${formatIndex(INDEX_DOMAIN.NDVI[1])}, SAVI ` +
+            `${formatIndex(INDEX_DOMAIN.SAVI[0])} to ${formatIndex(INDEX_DOMAIN.SAVI[1])}.`,
+        }),
+      ]),
+    );
+
+    sections.push(
+      section('Recovery ratio', [
+        el('div', {
+          class: 'formula',
+          text: 'recovery ratio = mined zone mean ÷ mean of reference forest means, same year',
+        }),
+        el('p', {
+          class: 'hint',
+          text:
+            'A ratio of 1.0 means the mined zone has reached the reference-forest level that year. ' +
+            'Taking the ratio within a year removes the shared inter-annual signal (rainfall, sensor ' +
+            'differences), so it isolates the difference between rehabilitated and natural cover. ' +
+            'The ratio is undefined when no reference forest has valid data that year.',
+        }),
+      ]),
+    );
+
+    sections.push(
+      section('Trend estimation', [
+        el('p', {
+          class: 'hint',
+          text:
+            "Sen's slope (the median of all pairwise slopes) is reported per mined zone from its " +
+            'rehabilitation year onwards. It is non-parametric and robust to the occasional ' +
+            'cloud-affected year. Years with no valid data are omitted rather than interpolated.',
+        }),
+      ]),
+    );
+
+    sections.push(
+      section('Data quality', [
+        el('p', {
+          class: 'hint',
+          text:
+            'A zone-year is flagged "low data quality" when fewer than 70 % of its pixels are valid ' +
+            'after masking. Flagged values are shown, ringed in the figures and marked in the table, ' +
+            'never silently dropped.',
+        }),
+      ]),
+    );
+
+    sections.push(section('Scenes used', [sceneList(controller)]));
+
+    replace(content, sections);
+  };
+
+  controller.store.watch(
+    (s) => s.methodsOpen,
+    (open) => {
+      drawer.hidden = !open;
+      backdrop.hidden = !open;
+      if (open) {
+        render();
+        drawer.focus();
+      }
+    },
+  );
+
+  controller.store.watch((s) => s.meta, render);
+  controller.store.watch((s) => s.scenes, render);
+  controller.store.watch((s) => s.scenesStatus, render);
+
+  return [backdrop, drawer];
+}
+
+function section(title: string, children: Node[]): HTMLElement {
+  return el('section', { class: 'methods-section' }, [el('h3', { text: title }), ...children]);
+}
+
+function definitions(pairs: Array<[string, string]>): HTMLElement {
+  const list = el('dl', { class: 'definition-list' });
+  for (const [term, value] of pairs) {
+    list.append(el('dt', { text: term }), el('dd', { text: value }));
+  }
+  return list;
+}
+
+/** Per-year scene ids and dates, exactly as the API reported them. */
+function sceneList(controller: AppController): HTMLElement {
+  const state = controller.state;
+  const host = el('div', { class: 'scene-years' });
+
+  if (state.scenesStatus === 'loading' && Object.keys(state.scenes).length === 0) {
+    host.appendChild(el('p', { class: 'hint', text: 'Loading scene lists…' }));
+    return host;
+  }
+  if (state.scenesStatus === 'error') {
+    host.appendChild(
+      el('p', { class: 'hint', text: `Scene lists unavailable: ${state.scenesError ?? 'request failed'}` }),
+    );
+    return host;
+  }
+
+  for (const year of YEARS) {
+    const scenes = state.scenes[year];
+    if (!scenes) continue;
+
+    const details = el('details', { class: 'scene-year', open: year === state.year || null });
+    details.appendChild(
+      el('summary', {
+        text: `${year} — ${scenes.length} scene${scenes.length === 1 ? '' : 's'}`,
+      }),
+    );
+
+    if (scenes.length === 0) {
+      details.appendChild(
+        el('p', { class: 'hint', text: 'No scene passed the cloud rule this season.' }),
+      );
+    } else {
+      const list = el('ul', { class: 'scene-list' });
+      for (const scene of scenes) {
+        list.appendChild(
+          el('li', {}, [
+            el('span', { class: 'scene-id', text: scene.id }),
+            el('span', { text: `${scene.date} · ${scene.sensor} · cloud ${formatPercent(scene.cloudPct)}` }),
+          ]),
+        );
+      }
+      details.appendChild(list);
+    }
+
+    host.appendChild(details);
+  }
+
+  if (host.children.length === 0) {
+    host.appendChild(el('p', { class: 'hint', text: 'No scene lists have been requested yet.' }));
+  }
+
+  return host;
+}

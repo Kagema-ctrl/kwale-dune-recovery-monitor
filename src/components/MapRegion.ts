@@ -1,0 +1,315 @@
+/**
+ * The map region: one Leaflet map, or two synced maps in compare mode, plus
+ * the custom controls that sit over them (basemap toggle, legend, raster
+ * opacity, status, zone info card).
+ *
+ * All Leaflet maps are invalidated whenever the region changes size, so panels
+ * opening or compare mode toggling never leaves a map mis-sized.
+ */
+
+import { seasonLabel } from '../config/app';
+import { BASEMAPS } from '../map/basemaps';
+import { MapView } from '../map/MapView';
+import { syncMaps, type MapSync } from '../map/syncMaps';
+import type { GeoBundle } from '../services/geoData';
+import type { AppController } from '../state/controller';
+import type { TileState } from '../state/appState';
+import { zoneViews } from '../state/selectors';
+import { el } from '../ui/dom';
+import { InfoCard } from './InfoCard';
+import { Legend } from './Legend';
+
+export function MapRegion(controller: AppController): HTMLElement {
+  const pair = el('div', { class: 'map-pair' });
+  const primaryFrame = el('div', { class: 'map-frame' });
+  pair.appendChild(primaryFrame);
+
+  const region = el('section', {
+    class: 'map-region',
+    id: 'main-map',
+    'aria-label': 'Index map',
+  }, [pair]);
+
+  // ---- overlays ---------------------------------------------------------
+  const status = statusOverlay(controller);
+  const basemapToggle = basemapOverlay(controller);
+  const rasterControls = rasterOverlay(controller);
+  const infoCard = InfoCard(controller);
+  region.append(status.element, basemapToggle, rasterControls, infoCard);
+
+  // ---- maps -------------------------------------------------------------
+  let geo: GeoBundle | null = null;
+  let compareFrame: HTMLElement | null = null;
+  let compareView: MapView | null = null;
+  let sync: MapSync | null = null;
+
+  const primary = new MapView({
+    container: primaryFrame,
+    cornerLabel: '',
+    onZoneClick: (zoneId) => controller.selectZone(zoneId),
+  });
+
+  const applyGeo = (view: MapView) => {
+    if (geo) view.setGeo(geo, zoneViews(controller.state));
+  };
+
+  // Zone layers are rebuilt from this one callback; it also fires immediately
+  // if the bundle has already arrived, so there is no second redraw path.
+  controller.onGeo((bundle) => {
+    geo = bundle;
+    applyGeo(primary);
+    if (compareView) applyGeo(compareView);
+    primary.setSelectedZone(controller.state.selectedZoneId);
+  });
+
+  const openCompare = () => {
+    if (compareView) return;
+    compareFrame = el('div', { class: 'map-frame' });
+    pair.appendChild(compareFrame);
+    pair.classList.add('is-compare');
+
+    compareView = new MapView({
+      container: compareFrame,
+      cornerLabel: seasonLabel(controller.state.compareYear),
+      onZoneClick: (zoneId) => controller.selectZone(zoneId),
+    });
+    applyGeo(compareView);
+    compareView.setSelectedZone(controller.state.selectedZoneId);
+    compareView.setBasemap(controller.state.basemap);
+    compareView.setRasterOpacity(controller.state.rasterOpacity);
+    compareView.setTile(controller.state.tileCompare);
+
+    sync = syncMaps(primary.map, compareView.map);
+    primary.setCornerLabel(seasonLabel(controller.state.year));
+
+    invalidateAll();
+  };
+
+  const closeCompare = () => {
+    sync?.destroy();
+    sync = null;
+    compareView?.destroy();
+    compareView = null;
+    compareFrame?.remove();
+    compareFrame = null;
+    pair.classList.remove('is-compare');
+    primary.setCornerLabel('');
+    invalidateAll();
+  };
+
+  function invalidateAll(): void {
+    // After the browser has applied the new layout.
+    requestAnimationFrame(() => {
+      primary.invalidate();
+      compareView?.invalidate();
+    });
+  }
+
+  // ---- state wiring -----------------------------------------------------
+
+  controller.store.watch(
+    (s) => s.compare,
+    (compare) => (compare ? openCompare() : closeCompare()),
+  );
+
+  controller.store.watch(
+    (s) => s.basemap,
+    (basemap) => {
+      primary.setBasemap(basemap);
+      compareView?.setBasemap(basemap);
+    },
+  );
+
+  controller.store.watch(
+    (s) => s.rasterOpacity,
+    (opacity) => {
+      primary.setRasterOpacity(opacity);
+      compareView?.setRasterOpacity(opacity);
+    },
+  );
+
+  controller.store.watch(
+    (s) => s.tilePrimary,
+    (tile) => primary.setTile(tile),
+  );
+
+  controller.store.watch(
+    (s) => s.tileCompare,
+    (tile) => compareView?.setTile(tile),
+  );
+
+  controller.store.watch(
+    (s) => s.selectedZoneId,
+    (zoneId) => {
+      primary.setSelectedZone(zoneId);
+      compareView?.setSelectedZone(zoneId);
+      if (zoneId) {
+        primary.fitZone(zoneId);
+      } else {
+        primary.fitStudyArea();
+      }
+    },
+  );
+
+  controller.store.watch(
+    (s) => s.year,
+    (year) => {
+      if (controller.state.compare) primary.setCornerLabel(seasonLabel(year));
+    },
+  );
+
+  controller.store.watch(
+    (s) => s.compareYear,
+    (year) => compareView?.setCornerLabel(seasonLabel(year)),
+  );
+
+  // Panels opening and closing change the map's size.
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(() => {
+      primary.invalidate();
+      compareView?.invalidate();
+    });
+    observer.observe(region);
+  }
+  window.addEventListener('resize', invalidateAll);
+
+  return region;
+}
+
+/** Loading / error / "no raster" messages over the map. */
+function statusOverlay(controller: AppController) {
+  const text = el('span', {});
+  const spinner = el('span', { class: 'spinner', 'aria-hidden': 'true' });
+  const retry = el('button', { type: 'button', text: 'Retry' });
+  retry.addEventListener('click', () => void controller.retryAll());
+
+  const element = el(
+    'div',
+    { class: 'map-overlay map-status', role: 'status', 'aria-live': 'polite' },
+    [spinner, text, retry],
+  );
+  element.hidden = true;
+
+  const sync = () => {
+    const state = controller.state;
+    const tileStates: TileState[] = state.compare
+      ? [state.tilePrimary, state.tileCompare]
+      : [state.tilePrimary];
+
+    const errorMessage =
+      state.geoError ??
+      state.metaError ??
+      state.statsError ??
+      state.seriesError ??
+      tileStates.find((t) => t.status === 'error')?.error ??
+      null;
+
+    const loading =
+      state.statsStatus === 'loading' ||
+      state.seriesStatus === 'loading' ||
+      state.metaStatus === 'loading' ||
+      state.geoStatus === 'loading' ||
+      tileStates.some((t) => t.status === 'loading');
+
+    const unavailable = tileStates.some((t) => t.status === 'unavailable');
+
+    element.classList.toggle('is-error', Boolean(errorMessage));
+    element.classList.toggle('is-notice', !errorMessage && !loading && unavailable);
+
+    if (errorMessage) {
+      element.hidden = false;
+      spinner.hidden = true;
+      retry.hidden = false;
+      text.textContent = errorMessage;
+      return;
+    }
+
+    if (loading) {
+      element.hidden = false;
+      spinner.hidden = false;
+      retry.hidden = true;
+      text.textContent = 'Computing in Earth Engine…';
+      return;
+    }
+
+    if (unavailable) {
+      element.hidden = false;
+      spinner.hidden = true;
+      retry.hidden = true;
+      text.textContent = 'Raster preview not connected';
+      return;
+    }
+
+    element.hidden = true;
+  };
+
+  controller.store.subscribe(sync);
+  sync();
+
+  return { element };
+}
+
+/** Light / Imagery toggle, our own control rather than Leaflet's layers UI. */
+function basemapOverlay(controller: AppController): HTMLElement {
+  const buttons = BASEMAPS.map((definition) => {
+    const button = el('button', {
+      type: 'button',
+      'aria-pressed': String(controller.state.basemap === definition.id),
+      text: definition.label,
+    });
+    button.addEventListener('click', () => controller.setBasemap(definition.id));
+    return { id: definition.id, button };
+  });
+
+  controller.store.watch(
+    (s) => s.basemap,
+    (basemap) => {
+      for (const { id, button } of buttons) {
+        button.setAttribute('aria-pressed', String(id === basemap));
+      }
+    },
+  );
+
+  return el(
+    'div',
+    { class: 'map-overlay basemap-toggle', role: 'group', 'aria-label': 'Basemap' },
+    buttons.map((b) => b.button),
+  );
+}
+
+/** Legend plus the raster opacity slider. */
+function rasterOverlay(controller: AppController): HTMLElement {
+  const slider = el('input', {
+    type: 'range',
+    min: '0',
+    max: '100',
+    step: '5',
+    value: String(Math.round(controller.state.rasterOpacity * 100)),
+    id: 'raster-opacity',
+    'aria-label': 'Index raster opacity',
+  }) as HTMLInputElement;
+
+  const value = el('span', {
+    class: 'opacity-value',
+    text: `${Math.round(controller.state.rasterOpacity * 100)} %`,
+  });
+
+  slider.addEventListener('input', () => controller.setRasterOpacity(Number(slider.value) / 100));
+
+  controller.store.watch(
+    (s) => s.rasterOpacity,
+    (opacity) => {
+      slider.value = String(Math.round(opacity * 100));
+      value.textContent = `${Math.round(opacity * 100)} %`;
+    },
+  );
+
+  return el('div', { class: 'map-overlay raster-controls' }, [
+    Legend(controller),
+    el('div', { class: 'opacity-row' }, [
+      el('label', { class: 'hint', for: 'raster-opacity', text: 'Opacity' }),
+      slider,
+      value,
+    ]),
+  ]);
+}

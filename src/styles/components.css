@@ -697,3 +697,42 @@
 .scene-list li .scene-id {
   color: var(--ink);
 }
+
+/* ---- per-map corner label (compare mode) -------------------------------- */
+
+.map-corner-label {
+  bottom: var(--space-2);
+  right: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.map-corner-label[hidden] {
+  display: none;
+}
+
+/* ---- chart text summary for screen readers ------------------------------ */
+
+.figure-summary {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* ---- plot colour legend (our own, not Plot's) --------------------------- */
+
+.plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.plot-legend span.key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}

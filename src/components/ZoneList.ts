@@ -1,0 +1,109 @@
+/**
+ * Zone list: swatch, name, type tag, area, rehabilitation year.
+ *
+ * Zones whose boundary has not been delivered are listed as "boundary pending",
+ * greyed out and not clickable; they are never drawn on the map or charted.
+ * Clicking an available zone fits the map to it and highlights it everywhere.
+ */
+
+import { ZONE_TYPE_LABEL } from '../config/zones';
+import type { AppController } from '../state/controller';
+import { zoneViews, type ZoneView } from '../state/selectors';
+import { MISSING, formatArea, formatYear } from '../utils/format';
+import { el, replace, swatch } from '../ui/dom';
+
+export function ZoneList(controller: AppController): HTMLElement {
+  const list = el('ul', { class: 'zone-list', 'aria-label': 'Analysis zones' });
+
+  const clearButton = el('button', {
+    type: 'button',
+    text: 'Clear selection',
+    'aria-label': 'Clear zone selection and show the whole study area',
+  });
+  clearButton.addEventListener('click', () => controller.selectZone(null));
+
+  const render = () => {
+    const state = controller.state;
+    const views = zoneViews(state);
+    replace(
+      list,
+      views.map((zone) => zoneItem(zone, state.selectedZoneId === zone.id, controller)),
+    );
+    clearButton.disabled = state.selectedZoneId === null;
+  };
+
+  controller.store.watch((s) => s.zoneFeatures, render);
+  controller.store.watch((s) => s.selectedZoneId, render);
+  render();
+
+  const pendingCount = zoneViews(controller.state).filter((z) => z.pending).length;
+
+  return el('div', { class: 'rail-block' }, [
+    el('span', { class: 'label', text: 'Zones' }),
+    list,
+    el('p', {
+      class: 'hint',
+      text:
+        pendingCount > 0
+          ? `${pendingCount} of 6 zone boundaries are still pending and are not drawn or charted.`
+          : 'All six zone boundaries are available.',
+    }),
+    clearButton,
+  ]);
+}
+
+function zoneItem(zone: ZoneView, selected: boolean, controller: AppController): HTMLElement {
+  const button = el('button', {
+    type: 'button',
+    class: 'zone-button',
+    'aria-current': selected ? 'true' : null,
+    disabled: zone.pending || null,
+    'aria-label': ariaLabel(zone),
+  });
+
+  const details = el('div', { class: 'zone-detail' }, [
+    el('div', { class: 'zone-name', text: zone.name }),
+    el('div', { class: 'zone-sub' }, [
+      zone.pending
+        ? el('span', { class: 'pending-note', text: 'boundary pending' })
+        : el('span', { text: formatArea(zone.areaHa) }),
+      el('span', {
+        text: `rehab ${zone.rehabYear === null ? MISSING : formatYear(zone.rehabYear)}`,
+      }),
+    ]),
+  ]);
+
+  button.append(
+    swatch(zone.color, 'zone-swatch'),
+    details,
+    el('span', { class: 'zone-type', text: ZONE_TYPE_LABEL[zone.type] }),
+  );
+
+  if (!zone.pending) {
+    button.addEventListener('click', () => {
+      const alreadySelected = controller.state.selectedZoneId === zone.id;
+      controller.selectZone(alreadySelected ? null : zone.id);
+    });
+  }
+
+  return el(
+    'li',
+    { class: `zone-item${zone.pending ? ' is-pending' : ''}` },
+    [button],
+  );
+}
+
+function ariaLabel(zone: ZoneView): string {
+  const parts = [zone.name, ZONE_TYPE_LABEL[zone.type]];
+  if (zone.pending) {
+    parts.push('boundary pending, not available');
+  } else {
+    parts.push(formatArea(zone.areaHa));
+    parts.push(
+      zone.rehabYear === null
+        ? 'rehabilitation year not recorded'
+        : `rehabilitated ${zone.rehabYear}`,
+    );
+  }
+  return parts.join(', ');
+}

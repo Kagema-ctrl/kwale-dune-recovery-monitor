@@ -257,6 +257,7 @@ export interface DataTableRow {
   zoneId: string;
   zoneName: string;
   type: ZoneType;
+  color: string;
   year: number;
   index: string;
   mean: number | null;
@@ -278,6 +279,7 @@ export function dataTableRows(state: AppState): DataTableRow[] {
         zoneId: row.zoneId,
         zoneName: zone?.name ?? row.zoneId,
         type: zone?.type ?? 'mined',
+        color: zone?.color ?? '#5F5F5A',
         year: row.year,
         index: row.index,
         mean: row.mean,

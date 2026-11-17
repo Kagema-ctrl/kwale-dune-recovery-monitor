@@ -1,0 +1,44 @@
+/**
+ * Application entry point: build the shell, wire it to one controller, load.
+ */
+
+import 'leaflet/dist/leaflet.css';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/layout.css';
+import './styles/components.css';
+import './styles/leaflet.css';
+
+import { AnalysisPanel } from './components/AnalysisPanel';
+import { ControlRail } from './components/ControlRail';
+import { Header } from './components/Header';
+import { MapRegion } from './components/MapRegion';
+import { MethodsDrawer } from './components/MethodsDrawer';
+import { createIndexService } from './services';
+import { AppController } from './state/controller';
+
+function mount(): void {
+  const root = document.getElementById('app');
+  if (!root) throw new Error('#app container is missing from index.html');
+
+  const controller = new AppController(createIndexService());
+
+  root.append(
+    Header(controller),
+    ControlRail(controller),
+    MapRegion(controller),
+    AnalysisPanel(controller),
+    ...MethodsDrawer(controller),
+  );
+
+  // Escape closes the drawer and the info card from anywhere.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (controller.state.methodsOpen) controller.setMethodsOpen(false);
+    else if (controller.state.infoCardOpen) controller.closeInfoCard();
+  });
+
+  void controller.init();
+}
+
+mount();

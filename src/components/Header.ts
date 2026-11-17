@@ -1,0 +1,67 @@
+/**
+ * Header: title, subtitle with the analysis period, data-source tag, the
+ * SAMPLE DATA badge while the mock service is active, and the methods link.
+ */
+
+import { YEAR_END, YEAR_START, seasonWindowLabel } from '../config/app';
+import type { AppController } from '../state/controller';
+import { el } from '../ui/dom';
+
+export function Header(controller: AppController): HTMLElement {
+  const state = controller.state;
+
+  const methodsButton = el('button', {
+    type: 'button',
+    'aria-expanded': 'false',
+    'aria-controls': 'methods-drawer',
+    text: 'Methods',
+  });
+  methodsButton.addEventListener('click', () => controller.toggleMethods());
+
+  const sourceTag = el('span', {
+    class: 'tag',
+    text: state.sourceLabel,
+    title: 'Where the index statistics come from',
+  });
+
+  const badge = el('span', {
+    class: 'badge-sample',
+    text: 'Sample data',
+    title: 'Synthetic values from the mock service: not measurements',
+  });
+  badge.hidden = !state.isSample;
+
+  const header = el('header', { class: 'app-header' }, [
+    el('div', { class: 'header-inner' }, [
+      el('div', {}, [
+        el('h1', { class: 'header-title', text: 'Kwale Dune Recovery Monitor' }),
+        el('p', {
+          class: 'header-subtitle',
+          text: `NDVI / SAVI from Landsat, ${YEAR_START}–${YEAR_END} · dry season (${seasonWindowLabel()})`,
+        }),
+      ]),
+      el('div', { class: 'header-meta' }, [badge, sourceTag, methodsButton]),
+    ]),
+  ]);
+
+  controller.store.watch(
+    (s) => s.methodsOpen,
+    (open) => methodsButton.setAttribute('aria-expanded', String(open)),
+  );
+
+  controller.store.watch(
+    (s) => s.sourceLabel,
+    (label) => {
+      sourceTag.textContent = label;
+    },
+  );
+
+  controller.store.watch(
+    (s) => s.isSample,
+    (isSample) => {
+      badge.hidden = !isSample;
+    },
+  );
+
+  return header;
+}
