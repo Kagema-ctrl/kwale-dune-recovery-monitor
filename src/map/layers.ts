@@ -3,6 +3,8 @@
  */
 
 import L from 'leaflet';
+import type { GeoJsonObject } from 'geojson';
+import type { SurfaceClass } from '../services/IndexService';
 import type { GeoBundle, ZoneCollection } from '../services/geoData';
 import type { ZoneView } from '../state/selectors';
 
@@ -49,6 +51,19 @@ export const leaseStyle: L.PathOptions = {
   interactive: false,
 };
 
+/**
+ * Tailings storage facility: display only, never analysed. Drawn as a hatched
+ * grey outline so it reads as infrastructure rather than as an analysis zone.
+ */
+export const tsfStyle: L.PathOptions = {
+  color: '#5F5F5A',
+  weight: 1.2,
+  dashArray: '2 3',
+  fillColor: '#5F5F5A',
+  fillOpacity: 0.12,
+  interactive: false,
+};
+
 export const waterStyle: L.PathOptions = {
   color: '#7A9BB5',
   weight: 0.8,
@@ -80,6 +95,46 @@ export function createLeaseLayer(bundle: GeoBundle): L.GeoJSON {
 export function createWaterLayer(bundle: GeoBundle): L.GeoJSON {
   ensureWaterHatch();
   return L.geoJSON(bundle.water, { style: waterStyle, pane: 'waterPane' });
+}
+
+export function createTsfLayer(bundle: GeoBundle): L.GeoJSON | null {
+  if (!bundle.tsf) return null;
+  return L.geoJSON(bundle.tsf, { style: tsfStyle, pane: 'studyAreaPane' });
+}
+
+/**
+ * The classified index surface.
+ *
+ * One filled polygon per palette class, with no stroke, so adjacent classes
+ * meet seamlessly and the layer reads as a raster. `interactive: false` is the
+ * point: clicks pass straight through to the zone polygons underneath, so the
+ * zone info card keeps working over the shading.
+ */
+export function createSurfaceLayer(
+  geojson: unknown,
+  classes: SurfaceClass[],
+  opacity: number,
+): L.GeoJSON {
+  const colorByClass = new Map(classes.map((c) => [c.c, c.color]));
+
+  return L.geoJSON(geojson as GeoJsonObject, {
+    pane: 'surfacePane',
+    interactive: false,
+    style: (feature) => {
+      const cls = Number(feature?.properties?.c ?? 0);
+      return {
+        color: colorByClass.get(cls) ?? '#F6E8C3',
+        fillColor: colorByClass.get(cls) ?? '#F6E8C3',
+        fillOpacity: opacity,
+        // A hairline stroke in the same colour hides the anti-aliasing seams
+        // between neighbouring polygons without reading as an outline.
+        weight: 0.5,
+        opacity,
+        stroke: true,
+        lineJoin: 'round',
+      } satisfies L.PathOptions;
+    },
+  });
 }
 
 /** Only zones declared available AND present in the GeoJSON are drawn. */

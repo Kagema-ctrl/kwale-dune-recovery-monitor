@@ -76,8 +76,15 @@ export function RecoveryTab(controller: AppController): {
   return { element, render };
 }
 
+const SINCE_MARK: Record<SlopeRow['sinceSource'], string> = {
+  recorded: '',
+  inferred: '≈',   // approximately: inferred from the imagery
+  assumed: '*',
+};
+
 function slopeTableElement(rows: SlopeRow[], controller: AppController): HTMLElement {
-  const assumed = rows.some((row) => row.sinceAssumed);
+  const anyInferred = rows.some((row) => row.sinceSource === 'inferred');
+  const anyAssumed = rows.some((row) => row.sinceSource === 'assumed');
   const index = controller.state.index;
 
   const body = el('tbody');
@@ -87,7 +94,16 @@ function slopeTableElement(rows: SlopeRow[], controller: AppController): HTMLEle
     });
     tr.append(
       el('td', {}, [swatch(row.color), row.zoneName]),
-      el('td', { class: 'numeric', text: `${formatYear(row.sinceYear)}${row.sinceAssumed ? '*' : ''}` }),
+      el('td', {
+        class: 'numeric',
+        text: `${SINCE_MARK[row.sinceSource]}${formatYear(row.sinceYear)}`,
+        title:
+          row.sinceSource === 'inferred'
+            ? 'Inferred from the imagery: the year after this zone’s NDVI minimum'
+            : row.sinceSource === 'assumed'
+              ? 'No recorded or inferred year; the assumed mining start is used'
+              : 'Recorded in zones.geojson',
+      }),
       el('td', { class: 'numeric', text: formatSlope(row.slope) }),
       el('td', { class: 'numeric', text: String(row.n) }),
     );
@@ -108,8 +124,12 @@ function slopeTableElement(rows: SlopeRow[], controller: AppController): HTMLEle
       text:
         `Sen's slope of mean ${index} per year, computed from each zone's rehabilitation year onwards; ` +
         'n is the number of years with valid data.' +
-        (assumed
-          ? ` * rehab_year is not yet recorded in zones.geojson, so the assumed mining start (${MINING_START_YEAR}) is used.`
+        (anyInferred
+          ? ' ≈ marks a start year inferred from the imagery (the year after the zone’s' +
+            ' NDVI minimum) because zones.geojson records no rehabilitation year.'
+          : '') +
+        (anyAssumed
+          ? ` * no recorded or inferred year, so the assumed mining start (${MINING_START_YEAR}) is used.`
           : ''),
     }),
   ]);

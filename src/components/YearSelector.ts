@@ -6,19 +6,18 @@
  * Page Up/Down work without extra code.
  */
 
-import { YEARS, seasonLabel } from '../config/app';
+import { seasonLabel } from '../config/app';
 import type { AppController } from '../state/controller';
 import { isLowQuality, statRow, drawnZoneIds } from '../state/selectors';
 import { el } from '../ui/dom';
 
 export function YearSelector(controller: AppController): HTMLElement {
-  const first = YEARS[0];
-  const last = YEARS[YEARS.length - 1];
+  const years = () => controller.state.years;
 
   const slider = el('input', {
     type: 'range',
-    min: String(first),
-    max: String(last),
+    min: String(years()[0]),
+    max: String(years()[years().length - 1]),
     step: '1',
     value: String(controller.state.year),
     id: 'year-slider',
@@ -57,6 +56,10 @@ export function YearSelector(controller: AppController): HTMLElement {
 
   const sync = () => {
     const state = controller.state;
+    const first = state.years[0];
+    const last = state.years[state.years.length - 1];
+    slider.min = String(first);
+    slider.max = String(last);
     slider.value = String(state.year);
     value.textContent = String(state.year);
     season.textContent = seasonLabel(state.year);
@@ -70,6 +73,7 @@ export function YearSelector(controller: AppController): HTMLElement {
   };
 
   controller.store.watch((s) => s.year, sync);
+  controller.store.watch((s) => s.years, sync);
   controller.store.watch((s) => s.statsRows, sync);
   controller.store.watch((s) => s.zoneFeatures, sync);
   sync();

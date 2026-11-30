@@ -23,6 +23,7 @@ import {
   IndexServiceError,
   type IndexName,
   type IndexService,
+  type IndexSurface,
   type MetaResponse,
   type Scene,
   type ScenesResponse,
@@ -245,6 +246,13 @@ export class MockIndexService implements IndexService {
     this.assertIndex(index);
     this.assertYear(year);
     await this.delay(`tiles:${index}:${year}`);
+    return null;
+  }
+
+  /** No synthetic index surface either; the notice covers both. */
+  async getSurface(index: IndexName, year: number): Promise<IndexSurface | null> {
+    this.assertIndex(index);
+    this.assertYear(year);
     return null;
   }
 

@@ -17,6 +17,7 @@ import {
   type ApiErrorBody,
   type IndexName,
   type IndexService,
+  type IndexSurface,
   type MetaResponse,
   type ScenesResponse,
   type StatsResponse,
@@ -171,6 +172,14 @@ export class ApiIndexService implements IndexService {
       expiresAtMs: Number.isNaN(parsed) ? this.now() + 60_000 : parsed,
     });
     return value;
+  }
+
+  /**
+   * The API contract serves raster tiles, not vector surfaces, so there is
+   * nothing to return here; the map falls back to the tile layer.
+   */
+  async getSurface(): Promise<IndexSurface | null> {
+    return null;
   }
 
   getStats(index: IndexName, year: number): Promise<StatsResponse> {

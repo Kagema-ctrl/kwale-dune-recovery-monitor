@@ -34,6 +34,7 @@ export function ZoneList(controller: AppController): HTMLElement {
 
   controller.store.watch((s) => s.zoneFeatures, render);
   controller.store.watch((s) => s.selectedZoneId, render);
+  controller.store.watch((s) => s.meta, render);
   render();
 
   const pendingCount = zoneViews(controller.state).filter((z) => z.pending).length;
@@ -67,9 +68,7 @@ function zoneItem(zone: ZoneView, selected: boolean, controller: AppController):
       zone.pending
         ? el('span', { class: 'pending-note', text: 'boundary pending' })
         : el('span', { text: formatArea(zone.areaHa) }),
-      el('span', {
-        text: `rehab ${zone.rehabYear === null ? MISSING : formatYear(zone.rehabYear)}`,
-      }),
+      el('span', { text: rehabLabel(zone), title: rehabTitle(zone) }),
     ]),
   ]);
 
@@ -93,17 +92,46 @@ function zoneItem(zone: ZoneView, selected: boolean, controller: AppController):
   );
 }
 
+/**
+ * Reference forests are never rehabilitated, so they show an em dash. Mined
+ * zones show the recorded year, or the engine's inference as "rehab ~ YEAR
+ * (inferred)", so a reader can never mistake an inference for a record.
+ */
+function rehabLabel(zone: ZoneView): string {
+  if (zone.type === 'reference') return `rehab ${MISSING}`;
+  if (zone.rehabYearSource === 'recorded' && zone.rehabYear !== null) {
+    return `rehab ${formatYear(zone.rehabYear)}`;
+  }
+  if (zone.rehabYearSource === 'inferred' && zone.rehabYearInferred !== null) {
+    return `rehab ≈ ${formatYear(zone.rehabYearInferred)} (inferred)`;
+  }
+  return `rehab ${MISSING}`;
+}
+
+function rehabTitle(zone: ZoneView): string {
+  if (zone.type === 'reference') return 'Natural reference forest: never mined or rehabilitated';
+  if (zone.rehabYearSource === 'recorded') return 'Rehabilitation year recorded in zones.geojson';
+  if (zone.rehabYearSource === 'inferred') {
+    return 'Inferred from the imagery: the year after this zone’s NDVI minimum, not a record';
+  }
+  return 'No rehabilitation year recorded or inferred';
+}
+
 function ariaLabel(zone: ZoneView): string {
   const parts = [zone.name, ZONE_TYPE_LABEL[zone.type]];
   if (zone.pending) {
     parts.push('boundary pending, not available');
   } else {
     parts.push(formatArea(zone.areaHa));
-    parts.push(
-      zone.rehabYear === null
-        ? 'rehabilitation year not recorded'
-        : `rehabilitated ${zone.rehabYear}`,
-    );
+    if (zone.type === 'reference') {
+      parts.push('natural reference forest');
+    } else if (zone.rehabYearSource === 'recorded' && zone.rehabYear !== null) {
+      parts.push(`rehabilitated ${zone.rehabYear}`);
+    } else if (zone.rehabYearSource === 'inferred' && zone.rehabYearInferred !== null) {
+      parts.push(`rehabilitation inferred around ${zone.rehabYearInferred}`);
+    } else {
+      parts.push('rehabilitation year not recorded');
+    }
   }
   return parts.join(', ');
 }

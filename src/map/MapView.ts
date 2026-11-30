@@ -9,12 +9,14 @@
 import L from 'leaflet';
 import { MAP_DEFAULT_CENTER, MAP_DEFAULT_ZOOM } from '../config/app';
 import type { GeoBundle } from '../services/geoData';
-import type { BasemapId, TileState } from '../state/appState';
+import type { BasemapId, SurfaceState, TileState } from '../state/appState';
 import type { ZoneView } from '../state/selectors';
 import { createBasemapLayer } from './basemaps';
 import {
   createLeaseLayer,
   createStudyAreaLayer,
+  createSurfaceLayer,
+  createTsfLayer,
   createWaterLayer,
   zoneStyle,
 } from './layers';
@@ -28,6 +30,7 @@ export interface MapViewOptions {
 
 const PANES: Array<[string, number]> = [
   ['rasterPane', 300],
+  ['surfacePane', 320],
   ['waterPane', 350],
   ['studyAreaPane', 400],
   ['leasePane', 410],
@@ -41,6 +44,9 @@ export class MapView {
   private basemapId: BasemapId = 'light';
   private rasterLayer: L.TileLayer | null = null;
   private rasterUrl: string | null = null;
+  private surfaceLayer: L.GeoJSON | null = null;
+  private surfaceKey: string | null = null;
+  private surfaceVisible = true;
   private opacity = 0.85;
 
   private zoneLayers = new Map<string, L.GeoJSON>();
@@ -115,6 +121,16 @@ export class MapView {
     const lease = createLeaseLayer(bundle).addTo(this.map);
     this.staticLayers = [water, studyArea, lease];
 
+    const tsf = createTsfLayer(bundle);
+    if (tsf) {
+      tsf.addTo(this.map);
+      tsf.bindTooltip('Tailings storage facility (display only)', {
+        sticky: true,
+        direction: 'top',
+      });
+      this.staticLayers.push(tsf);
+    }
+
     this.studyBounds = studyArea.getBounds();
     if (this.studyBounds.isValid()) {
       this.map.fitBounds(this.studyBounds, { padding: [16, 16] });
@@ -188,9 +204,41 @@ export class MapView {
     }).addTo(this.map);
   }
 
+  /**
+   * Draw the classified vector index surface.
+   *
+   * Rebuilt only when the index-year actually changes; opacity and visibility
+   * are applied in place, because re-parsing a few thousand polygons on every
+   * slider nudge would stutter.
+   */
+  setSurface(state: SurfaceState): void {
+    const surface = state.status === 'ready' ? state.surface : null;
+    const key = surface ? `${surface.index}:${surface.year}` : null;
+    if (key === this.surfaceKey) return;
+    this.surfaceKey = key;
+
+    if (this.surfaceLayer) {
+      this.map.removeLayer(this.surfaceLayer);
+      this.surfaceLayer = null;
+    }
+    if (!surface) return;
+
+    this.surfaceLayer = createSurfaceLayer(surface.geojson, surface.classes, this.opacity);
+    if (this.surfaceVisible) this.surfaceLayer.addTo(this.map);
+  }
+
+  setSurfaceVisible(visible: boolean): void {
+    if (visible === this.surfaceVisible) return;
+    this.surfaceVisible = visible;
+    if (!this.surfaceLayer) return;
+    if (visible) this.surfaceLayer.addTo(this.map);
+    else this.map.removeLayer(this.surfaceLayer);
+  }
+
   setRasterOpacity(opacity: number): void {
     this.opacity = opacity;
     this.rasterLayer?.setOpacity(opacity);
+    this.surfaceLayer?.setStyle({ fillOpacity: opacity, opacity });
   }
 
   /** Call whenever the frame changes size: panels opening, compare toggling. */

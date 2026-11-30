@@ -1,31 +1,38 @@
 /**
  * Zone registry.
  *
- * All six planned analysis zones are declared here. `available: false` means the
- * polygon has not been delivered into public/data/zones.geojson yet: the zone is
- * listed in the UI as "boundary pending", greyed out, never drawn and never charted.
+ * All seven analysis zones are declared here and all seven boundaries have been
+ * delivered. `available: false` would list a zone as "boundary pending", greyed
+ * out, never drawn and never charted; the machinery is kept because further
+ * blocks may be added later.
  *
- * To add a zone: append its feature to zones.geojson using the same `zone_id`,
- * then flip `available` to true here. No other code change is needed.
+ * To add a zone: append its feature to public/data/zones.geojson using the same
+ * `zone_id`, then add it here with `available: true`. The engine reads the same
+ * file, so the statistics follow automatically.
  *
- * `zone_id` values are stable: the same zones.geojson is uploaded to Earth Engine
- * as an asset and the backend keys its zonal statistics on these ids.
+ * `zone_id` values are stable: they key the engine's zonal statistics and the
+ * front end's lookups, and would key an Earth Engine table asset if one were
+ * uploaded later.
  */
 
 export type ZoneType = 'mined' | 'reference';
 
 export interface ZoneConfig {
-  /** Stable identifier, shared with zones.geojson, the API and Earth Engine. */
+  /** Stable identifier, shared with zones.geojson, the engine and the API. */
   id: string;
   name: string;
   type: ZoneType;
-  /** Okabe-Ito colour; vermillion/orange/purple/yellow for mined, greens/blues for reference. */
+  /** Okabe-Ito colour; warm hues for mined blocks, green/blue for reference forest. */
   color: string;
   /** Boundary present in zones.geojson? */
   available: boolean;
-  /** Declared rehabilitation year; the GeoJSON value wins when it is present. */
+  /**
+   * Rehabilitation year, where it is documented. Null means unknown: the engine
+   * infers one from the imagery instead (meta.rehabYearInferred) and the UI
+   * labels it "≈ YEAR (inferred)".
+   */
   rehabYear: number | null;
-  /** Nominal area, used only for the pending-zone listing before a polygon exists. */
+  /** Nominal area, used only before a polygon exists. */
   nominalAreaHa: number | null;
 }
 
@@ -44,45 +51,54 @@ export const ZONES: ZoneConfig[] = [
     name: 'South Dune',
     type: 'mined',
     color: '#E69F00', // orange
-    available: false,
+    available: true,
     rehabYear: null,
-    nominalAreaHa: null,
+    nominalAreaHa: 386.4,
+  },
+  {
+    id: 'south_dune_west',
+    name: 'South Dune (western block)',
+    type: 'mined',
+    color: '#000000', // Okabe-Ito black: the fifth mined hue, distinct from the warm set
+    available: true,
+    rehabYear: null,
+    nominalAreaHa: 50.2,
   },
   {
     id: 'bumamani',
     name: 'Bumamani',
     type: 'mined',
     color: '#CC79A7', // reddish purple
-    available: false,
+    available: true,
     rehabYear: null,
-    nominalAreaHa: null,
+    nominalAreaHa: 36.6,
   },
   {
     id: 'north_dune',
     name: 'North Dune',
     type: 'mined',
     color: '#F0E442', // yellow
-    available: false,
+    available: true,
     rehabYear: null,
-    nominalAreaHa: null,
+    nominalAreaHa: 49.9,
   },
   {
     id: 'gongoni_forest',
-    name: 'Gongoni Forest',
+    name: 'Gongoni Forest Reserve',
     type: 'reference',
     color: '#009E73', // bluish green
-    available: false,
+    available: true,
     rehabYear: null,
-    nominalAreaHa: null,
+    nominalAreaHa: 771.5,
   },
   {
     id: 'buda_forest',
-    name: 'Buda Forest',
+    name: 'Buda (Mafisini) Forest',
     type: 'reference',
     color: '#0072B2', // blue
-    available: false,
+    available: true,
     rehabYear: null,
-    nominalAreaHa: null,
+    nominalAreaHa: 745.7,
   },
 ];
 

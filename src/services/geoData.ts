@@ -27,6 +27,8 @@ export interface GeoBundle {
   miningLease: PlainCollection;
   zones: ZoneCollection;
   water: PlainCollection;
+  /** Tailings storage facility: drawn for context, never analysed. */
+  tsf: PlainCollection | null;
 }
 
 function assetUrl(path: string): string {
@@ -55,13 +57,15 @@ async function loadCollection<T>(path: string): Promise<T> {
 }
 
 export async function loadGeoBundle(): Promise<GeoBundle> {
-  const [studyArea, miningLease, zones, water] = await Promise.all([
+  const [studyArea, miningLease, zones, water, tsf] = await Promise.all([
     loadCollection<PlainCollection>(DATA_FILES.studyArea),
     loadCollection<PlainCollection>(DATA_FILES.miningLease),
     loadCollection<ZoneCollection>(DATA_FILES.zones),
     loadCollection<PlainCollection>(DATA_FILES.water),
+    // Display-only: a missing TSF file must not stop the map from drawing.
+    loadCollection<PlainCollection>(DATA_FILES.tsf).catch(() => null),
   ]);
-  return { studyArea, miningLease, zones, water };
+  return { studyArea, miningLease, zones, water, tsf };
 }
 
 /** Zone attributes from the GeoJSON, in the shape the store keeps. */

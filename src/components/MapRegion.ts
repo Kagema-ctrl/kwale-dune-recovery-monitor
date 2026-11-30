@@ -13,7 +13,7 @@ import { MapView } from '../map/MapView';
 import { syncMaps, type MapSync } from '../map/syncMaps';
 import type { GeoBundle } from '../services/geoData';
 import type { AppController } from '../state/controller';
-import type { TileState } from '../state/appState';
+import type { SurfaceState, TileState } from '../state/appState';
 import { zoneViews } from '../state/selectors';
 import { el } from '../ui/dom';
 import { InfoCard } from './InfoCard';
@@ -78,6 +78,8 @@ export function MapRegion(controller: AppController): HTMLElement {
     compareView.setBasemap(controller.state.basemap);
     compareView.setRasterOpacity(controller.state.rasterOpacity);
     compareView.setTile(controller.state.tileCompare);
+    compareView.setSurfaceVisible(controller.state.surfaceVisible);
+    compareView.setSurface(controller.state.surfaceCompare);
 
     sync = syncMaps(primary.map, compareView.map);
     primary.setCornerLabel(seasonLabel(controller.state.year));
@@ -139,6 +141,24 @@ export function MapRegion(controller: AppController): HTMLElement {
   );
 
   controller.store.watch(
+    (s) => s.surfacePrimary,
+    (surface) => primary.setSurface(surface),
+  );
+
+  controller.store.watch(
+    (s) => s.surfaceCompare,
+    (surface) => compareView?.setSurface(surface),
+  );
+
+  controller.store.watch(
+    (s) => s.surfaceVisible,
+    (visible) => {
+      primary.setSurfaceVisible(visible);
+      compareView?.setSurfaceVisible(visible);
+    },
+  );
+
+  controller.store.watch(
     (s) => s.selectedZoneId,
     (zoneId) => {
       primary.setSelectedZone(zoneId);
@@ -195,12 +215,16 @@ function statusOverlay(controller: AppController) {
     const tileStates: TileState[] = state.compare
       ? [state.tilePrimary, state.tileCompare]
       : [state.tilePrimary];
+    const surfaceStates: SurfaceState[] = state.compare
+      ? [state.surfacePrimary, state.surfaceCompare]
+      : [state.surfacePrimary];
 
     const errorMessage =
       state.geoError ??
       state.metaError ??
       state.statsError ??
       state.seriesError ??
+      surfaceStates.find((s) => s.status === 'error')?.error ??
       tileStates.find((t) => t.status === 'error')?.error ??
       null;
 
@@ -209,9 +233,16 @@ function statusOverlay(controller: AppController) {
       state.seriesStatus === 'loading' ||
       state.metaStatus === 'loading' ||
       state.geoStatus === 'loading' ||
+      surfaceStates.some((s) => s.status === 'loading') ||
       tileStates.some((t) => t.status === 'loading');
 
-    const unavailable = tileStates.some((t) => t.status === 'unavailable');
+    // Only say the index layer is missing when neither a surface nor a tile
+    // layer arrived; an incremental engine run leaves older years without one.
+    const unavailable =
+      surfaceStates.every((s) => s.status !== 'ready') &&
+      tileStates.every((t) => t.status !== 'ready') &&
+      (surfaceStates.some((s) => s.status === 'unavailable') ||
+        tileStates.some((t) => t.status === 'unavailable'));
 
     element.classList.toggle('is-error', Boolean(errorMessage));
     element.classList.toggle('is-notice', !errorMessage && !loading && unavailable);
@@ -228,7 +259,7 @@ function statusOverlay(controller: AppController) {
       element.hidden = false;
       spinner.hidden = false;
       retry.hidden = true;
-      text.textContent = 'Computing in Earth Engine…';
+      text.textContent = 'Loading…';
       return;
     }
 
@@ -236,7 +267,7 @@ function statusOverlay(controller: AppController) {
       element.hidden = false;
       spinner.hidden = true;
       retry.hidden = true;
-      text.textContent = 'Raster preview not connected';
+      text.textContent = `No index layer for ${state.index} ${state.year} yet — run the engine in full mode to generate it`;
       return;
     }
 
@@ -304,7 +335,24 @@ function rasterOverlay(controller: AppController): HTMLElement {
     },
   );
 
+  const visible = el('input', {
+    type: 'checkbox',
+    id: 'surface-visible',
+  }) as HTMLInputElement;
+  visible.checked = controller.state.surfaceVisible;
+  visible.addEventListener('change', () => controller.setSurfaceVisible(visible.checked));
+
+  controller.store.watch(
+    (s) => s.surfaceVisible,
+    (on) => {
+      visible.checked = on;
+      slider.disabled = !on;
+    },
+  );
+  slider.disabled = !controller.state.surfaceVisible;
+
   return el('div', { class: 'map-overlay raster-controls' }, [
+    el('label', { class: 'switch', for: 'surface-visible' }, [visible, 'Show index layer']),
     Legend(controller),
     el('div', { class: 'opacity-row' }, [
       el('label', { class: 'hint', for: 'raster-opacity', text: 'Opacity' }),

@@ -23,7 +23,7 @@ import {
 import { MockIndexService } from '../../services/MockIndexService';
 import type { IndexName, IndexService } from '../../services/IndexService';
 import { YEARS } from '../../config/app';
-import { ZONES } from '../../config/zones';
+import { ZONES, availableZoneIds } from '../../config/zones';
 
 /** zones.geojson as delivered today: Central Dune only. */
 const ZONES_GEOJSON = {
@@ -110,7 +110,10 @@ describe('AppController', () => {
     expect(state.seriesStatus).toBe('ready');
     expect(state.zoneFeatures.map((z) => z.zoneId)).toEqual(['central_dune']);
     expect(state.statsRows.length).toBeGreaterThan(0);
-    expect(state.seriesRows.length).toBe(YEARS.length);
+    // The service reports every zone the registry marks available; the GeoJSON
+    // fixture holds only one, so the *chartable* rows are a subset of these.
+    expect(state.seriesRows.length).toBe(YEARS.length * availableZoneIds().length);
+    expect(chartableRows(state).length).toBe(YEARS.length);
     expect(isBusy(state)).toBe(false);
   });
 
@@ -140,7 +143,10 @@ describe('AppController', () => {
     expect(controller.state.index).toBe('SAVI');
     expect(controller.state.seriesRows.every((r) => r.index === 'SAVI')).toBe(true);
     expect(controller.state.statsRows.every((r) => r.index === 'SAVI')).toBe(true);
-    expect(trendSeries(controller.state).length).toBe(controller.state.seriesRows.length);
+    // Only zones present in zones.geojson are charted.
+    expect(trendSeries(controller.state).length).toBe(
+      chartableRows(controller.state).length,
+    );
   });
 
   it('changing the year reloads that year only', async () => {
@@ -238,6 +244,7 @@ describe('AppController', () => {
         return (await fastService().getMeta()) as never;
       },
       getTiles: async () => null,
+      getSurface: async () => null,
       getStats: async (index: IndexName, year: number) => {
         if (fail) throw new Error('engine down');
         return fastService().getStats(index, year);
@@ -266,14 +273,14 @@ describe('selectors with the delivered data', () => {
     stubGeoFetch();
   });
 
-  it('lists all six zones, with the five undelivered ones pending', async () => {
+  it('lists every registry zone, with those absent from the GeoJSON pending', async () => {
     const controller = new AppController(fastService());
     await controller.init();
 
     const views = zoneViews(controller.state);
     expect(views.length).toBe(ZONES.length);
     expect(views.filter((z) => z.drawn).map((z) => z.id)).toEqual(['central_dune']);
-    expect(views.filter((z) => z.pending).length).toBe(5);
+    expect(views.filter((z) => z.pending).length).toBe(ZONES.length - 1);
   });
 
   it('never charts or tabulates a pending zone', async () => {
@@ -341,7 +348,7 @@ describe('selectors with the delivered data', () => {
 
     const rows = slopeTable(controller.state);
     expect(rows.map((r) => r.zoneId)).toEqual(['central_dune']);
-    expect(rows[0].sinceAssumed).toBe(true);
+    expect(rows[0].sinceSource).toBe('assumed');
     expect(rows[0].slope).not.toBeNull();
     expect(rows[0].n).toBeGreaterThan(2);
   });

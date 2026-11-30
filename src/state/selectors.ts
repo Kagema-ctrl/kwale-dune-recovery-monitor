@@ -3,7 +3,7 @@
  * every panel reads the same numbers.
  */
 
-import { LOW_QUALITY_THRESHOLD, MINING_START_YEAR, YEARS } from '../config/app';
+import { LOW_QUALITY_THRESHOLD, MINING_START_YEAR } from '../config/app';
 import { ZONES, type ZoneConfig, type ZoneType } from '../config/zones';
 import type { StatRow } from '../services/IndexService';
 import { recoveryRatio } from '../utils/recovery';
@@ -24,17 +24,41 @@ export interface ZoneView {
   /** Listed but without a boundary yet. */
   pending: boolean;
   areaHa: number | null;
+  /** Documented rehabilitation year from zones.geojson, when there is one. */
   rehabYear: number | null;
+  /** Year the engine inferred from the imagery (meta.rehabYearInferred). */
+  rehabYearInferred: number | null;
+  /** The year actually used, and where it came from. */
+  rehabYearUsed: number | null;
+  rehabYearSource: 'recorded' | 'inferred' | 'assumed';
 }
 
 export function zoneViews(state: AppState): ZoneView[] {
   const byId = new Map(state.zoneFeatures.map((f) => [f.zoneId, f]));
-  return ZONES.map((config) => buildZoneView(config, byId.get(config.id)));
+  const inferred = state.meta?.rehabYearInferred ?? {};
+  return ZONES.map((config) => buildZoneView(config, byId.get(config.id), inferred[config.id]));
 }
 
-function buildZoneView(config: ZoneConfig, feature: ZoneFeatureInfo | undefined): ZoneView {
+function buildZoneView(
+  config: ZoneConfig,
+  feature: ZoneFeatureInfo | undefined,
+  inferredYear: number | undefined,
+): ZoneView {
   const present = Boolean(feature);
   const drawn = config.available && present;
+  const recorded = feature?.rehabYear ?? config.rehabYear;
+  const inferred = inferredYear ?? null;
+
+  // A documented year always wins; otherwise use the engine's inference, and
+  // fall back to the assumed mining start only when neither exists.
+  const used = recorded ?? inferred ?? (config.type === 'mined' ? MINING_START_YEAR : null);
+  const source: ZoneView['rehabYearSource'] =
+    recorded !== null && recorded !== undefined
+      ? 'recorded'
+      : inferred !== null
+        ? 'inferred'
+        : 'assumed';
+
   return {
     id: config.id,
     name: feature?.name ?? config.name,
@@ -44,7 +68,10 @@ function buildZoneView(config: ZoneConfig, feature: ZoneFeatureInfo | undefined)
     declaredAvailable: config.available,
     pending: !drawn,
     areaHa: feature?.areaHa ?? config.nominalAreaHa,
-    rehabYear: feature?.rehabYear ?? config.rehabYear,
+    rehabYear: recorded ?? null,
+    rehabYearInferred: inferred,
+    rehabYearUsed: used,
+    rehabYearSource: source,
   };
 }
 
@@ -192,7 +219,7 @@ export function recoverySeries(state: AppState): RecoveryPoint[] {
 
   const rows = chartableRows(state);
   const refMeansByYear = new Map<number, Array<number | null>>();
-  for (const year of YEARS) {
+  for (const year of state.years) {
     refMeansByYear.set(year, referenceMeansForYear(state, year));
   }
 
@@ -219,8 +246,8 @@ export interface SlopeRow {
   color: string;
   /** Year the trend is computed from. */
   sinceYear: number;
-  /** True when rehab_year is absent and the mining-start assumption was used. */
-  sinceAssumed: boolean;
+  /** Where that year came from: zones.geojson, the engine, or the fallback. */
+  sinceSource: ZoneView['rehabYearSource'];
   slope: number | null;
   n: number;
 }
@@ -228,8 +255,7 @@ export interface SlopeRow {
 export function slopeTable(state: AppState): SlopeRow[] {
   const rows = chartableRows(state);
   return minedZones(state).map((zone) => {
-    const sinceAssumed = zone.rehabYear === null;
-    const sinceYear = zone.rehabYear ?? MINING_START_YEAR;
+    const sinceYear = zone.rehabYearUsed ?? MINING_START_YEAR;
     const zoneRows = rows
       .filter((row) => row.zoneId === zone.id && row.year >= sinceYear)
       .sort((a, b) => a.year - b.year);
@@ -239,7 +265,7 @@ export function slopeTable(state: AppState): SlopeRow[] {
       zoneName: zone.name,
       color: zone.color,
       sinceYear,
-      sinceAssumed,
+      sinceSource: zone.rehabYearSource,
       slope: sensSlope(
         zoneRows.map((row) => row.year),
         zoneRows.map((row) => row.mean),

@@ -48,7 +48,8 @@ COLLECTIONS = {"LT05": "LANDSAT/LT05/C02/T1_L2", "LE07": "LANDSAT/LE07/C02/T1_L2
 ANALYSIS_SCALE = 30                        # native Landsat grid, used inside the zones
 CONTEXT_SCALE = 60                         # coarser shading across the rest of the study area
 FALLBACK_SCALE = 90                        # retry scale if a year fragments past the getInfo cap
-COORD_PRECISION = 5                        # ~1 m; trims file size by a third
+COORD_PRECISION = 5                        # ~1 m
+MIN_POLYGON_PIXELS = 2                     # drop single-pixel speckle from the display layer
 VECTOR_DIR = "index_vectors"
 
 
@@ -198,12 +199,23 @@ def round_geometry(geom, nd=COORD_PRECISION):
 
 
 def vectorise(classed, geometry, scale):
-    return classed.reduceToVectors(geometry=geometry, scale=scale, geometryType="polygon",
-                                   eightConnected=False, labelProperty="c",
-                                   maxPixels=1e9, crs=CRS)
+    """Classified pixels to polygons, with display-only tidying.
+
+    Single-pixel speckle is dropped and the survivors are simplified at half the
+    cut scale. Both are cosmetic: they shrink the file by about a third, remove
+    noise no one could read anyway, and never touch the statistics, which are
+    reduced from the 30 m raster independently of this layer.
+    """
+    vec = classed.reduceToVectors(geometry=geometry, scale=scale, geometryType="polygon",
+                                  eightConnected=False, labelProperty="c",
+                                  maxPixels=1e9, crs=CRS)
+    min_area = MIN_POLYGON_PIXELS * scale * scale
+    vec = vec.map(lambda f: f.set("a", f.geometry().area(scale / 4)))
+    vec = vec.filter(ee.Filter.gte("a", min_area))
+    return vec.map(lambda f: f.simplify(scale / 2))
 
 
-def vector_features(classed, geometry, scale, resolution_tag):
+def vector_features(classed, geometry, scale):
     """Vectorise one extent, falling back to a coarser scale if it fragments too far.
 
     reduceToVectors is fetched with getInfo, which aborts past 5000 elements; a
@@ -234,8 +246,8 @@ def write_vector_layer(index, year):
     no stroke, so the pair reads as a continuous surface.
     """
     classed = classify(composite(year).select(index), index)
-    context, context_scale = vector_features(classed, region, CONTEXT_SCALE, "context")
-    detail, detail_scale = vector_features(classed, zones_geom, ANALYSIS_SCALE, "zones")
+    context, context_scale = vector_features(classed, region, CONTEXT_SCALE)
+    detail, detail_scale = vector_features(classed, zones_geom, ANALYSIS_SCALE)
 
     payload = {"type": "FeatureCollection",
                "index": index, "year": year,
@@ -333,6 +345,10 @@ def main(mode):
             "analysisScaleM": ANALYSIS_SCALE,
             "contextScaleM": CONTEXT_SCALE,
             "available": sorted({f'{l["index"]}:{l["year"]}' for l in layers}),
+            "layers": {f'{l["index"]}:{l["year"]}': {k: l[k] for k in
+                       ("polygons", "contextScaleM", "detailScaleM", "sizeKb")}
+                       for l in layers},
+            "minPolygonPixels": MIN_POLYGON_PIXELS,
             "note": ("Classified vector polygons, not raster tiles: statistics are computed at "
                      f"{ANALYSIS_SCALE} m, zone detail is cut at {ANALYSIS_SCALE} m and the "
                      f"surrounding study area at {CONTEXT_SCALE} m for file size."),

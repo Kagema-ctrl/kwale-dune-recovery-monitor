@@ -24,6 +24,12 @@ export function Header(controller: AppController): HTMLElement {
     title: 'Where the index statistics come from',
   });
 
+  const updated = el('span', {
+    class: 'tag',
+    title: 'When the Earth Engine workflow last refreshed the data',
+  });
+  updated.hidden = true;
+
   const badge = el('span', {
     class: 'badge-sample',
     text: 'Sample data',
@@ -40,7 +46,7 @@ export function Header(controller: AppController): HTMLElement {
           text: `NDVI / SAVI from Landsat, ${YEAR_START}–${YEAR_END} · dry season (${seasonWindowLabel()})`,
         }),
       ]),
-      el('div', { class: 'header-meta' }, [badge, sourceTag, methodsButton]),
+      el('div', { class: 'header-meta' }, [badge, sourceTag, updated, methodsButton]),
     ]),
   ]);
 
@@ -60,6 +66,21 @@ export function Header(controller: AppController): HTMLElement {
     (s) => s.isSample,
     (isSample) => {
       badge.hidden = !isSample;
+    },
+  );
+
+  controller.store.watch(
+    (s) => s.meta,
+    (meta) => {
+      const stamp = meta?.generatedAt;
+      if (!stamp) {
+        updated.hidden = true;
+        return;
+      }
+      const when = new Date(stamp);
+      updated.hidden = false;
+      updated.textContent = `Last updated ${Number.isNaN(when.getTime()) ? stamp : when.toISOString().slice(0, 10)}`;
+      updated.title = `Earth Engine run of ${stamp}`;
     },
   );
 

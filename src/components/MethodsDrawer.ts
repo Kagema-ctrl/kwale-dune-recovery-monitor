@@ -6,7 +6,7 @@
  * the drawer always describes what the engine actually did.
  */
 
-import { MONTH_ABBR, YEAR_END, YEAR_START, YEARS, seasonWindowLabel } from '../config/app';
+import { LAYER_SOURCES, MONTH_ABBR, seasonWindowLabel } from '../config/app';
 import { INDEX_DOMAIN, INDEX_FORMULA } from '../config/palette';
 import type { AppController } from '../state/controller';
 import { formatIndex, formatPercent } from '../utils/format';
@@ -67,9 +67,10 @@ export function MethodsDrawer(controller: AppController): HTMLElement[] {
       section('Season window', [
         el('p', {
           text: meta
-            ? `${MONTH_ABBR[meta.season.startMonth - 1]}–${MONTH_ABBR[meta.season.endMonth - 1]} of each year, ${YEAR_START}–${YEAR_END}. ` +
+            ? `${MONTH_ABBR[meta.season.startMonth - 1]}–${MONTH_ABBR[meta.season.endMonth - 1]} of each year, ` +
+              `${state.years[0]}–${state.years[state.years.length - 1]}. ` +
               'The dry-season window limits phenological variation between years, so a change in the index is more likely to reflect a change in cover than in rainfall timing.'
-            : `${seasonWindowLabel()} of each year, ${YEAR_START}–${YEAR_END}.`,
+            : `${seasonWindowLabel()} of each year, ${state.years[0]}–${state.years[state.years.length - 1]}.`,
         }),
       ]),
     );
@@ -147,6 +148,46 @@ export function MethodsDrawer(controller: AppController): HTMLElement[] {
       ]),
     );
 
+    sections.push(
+      section('Index layer', [
+        el('p', {
+          class: 'hint',
+          text:
+            meta?.vectors?.note ??
+            'The index is served as classified vector polygons rather than raster tiles.',
+        }),
+        meta?.vectors
+          ? el('p', {
+              class: 'hint',
+              text:
+                `Shading is drawn without outlines and is non-interactive, so zone clicks still ` +
+                `open the info card. Zone detail is cut at ${meta.vectors.analysisScaleM} m and the ` +
+                `surrounding study area at ${meta.vectors.contextScaleM} m; polygons smaller than ` +
+                'two pixels are dropped and the rest simplified at half the cut scale. These are ' +
+                'display choices only and do not affect any statistic.',
+            })
+          : null,
+      ].filter((n) => n !== null) as Node[]),
+    );
+
+    sections.push(
+      section('Boundary sources', [
+        definitions([
+          ['Study area', LAYER_SOURCES.studyArea],
+          ['Mining lease', LAYER_SOURCES.miningLease],
+          ['Analysis zones', LAYER_SOURCES.zones],
+          ['Water bodies', LAYER_SOURCES.water],
+          ['Tailings facility', LAYER_SOURCES.tsf],
+        ]),
+        el('p', {
+          class: 'hint',
+          text:
+            'The tailings storage facility is drawn for context only: it is never analysed and ' +
+            'never contributes to a statistic.',
+        }),
+      ]),
+    );
+
     sections.push(section('Scenes used', [sceneList(controller)]));
 
     replace(content, sections);
@@ -199,7 +240,7 @@ function sceneList(controller: AppController): HTMLElement {
     return host;
   }
 
-  for (const year of YEARS) {
+  for (const year of state.years) {
     const scenes = state.scenes[year];
     if (!scenes) continue;
 

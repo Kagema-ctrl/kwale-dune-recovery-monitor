@@ -1,0 +1,173 @@
+{
+ "years": [
+  2000,
+  2001,
+  2002,
+  2003,
+  2004,
+  2005,
+  2006,
+  2007,
+  2008,
+  2009,
+  2010,
+  2011,
+  2012,
+  2013,
+  2014,
+  2015,
+  2016,
+  2017,
+  2018,
+  2019,
+  2020,
+  2021,
+  2022,
+  2023,
+  2024,
+  2025,
+  2026
+ ],
+ "season": {
+  "startMonth": 1,
+  "endMonth": 3
+ },
+ "cloudRule": "Scenes < 60% cloud; QA_PIXEL cloud, cloud shadow, dilated cloud and cirrus masked; saturated pixels removed",
+ "composite": "median of per-scene indices",
+ "harmonisedToOLI": true,
+ "edgeBufferM": -30,
+ "lowQualityThreshold": 0.7,
+ "collection": [
+  "LANDSAT/LT05/C02/T1_L2",
+  "LANDSAT/LE07/C02/T1_L2",
+  "LANDSAT/LC08/C02/T1_L2",
+  "LANDSAT/LC09/C02/T1_L2"
+ ],
+ "palette": [
+  "#8C510A",
+  "#D8B365",
+  "#F6E8C3",
+  "#C7E9C0",
+  "#74C476",
+  "#238B45",
+  "#00441B"
+ ],
+ "domain": {
+  "NDVI": [
+   -0.1,
+   0.9
+  ],
+  "SAVI": [
+   -0.1,
+   1.0
+  ]
+ },
+ "vectors": {
+  "urlTemplate": "data/index_vectors/{index}/{year}.geojson",
+  "classes": {
+   "NDVI": [
+    {
+     "c": 0,
+     "min": -0.1,
+     "max": 0.0429,
+     "color": "#8C510A"
+    },
+    {
+     "c": 1,
+     "min": 0.0429,
+     "max": 0.1857,
+     "color": "#D8B365"
+    },
+    {
+     "c": 2,
+     "min": 0.1857,
+     "max": 0.3286,
+     "color": "#F6E8C3"
+    },
+    {
+     "c": 3,
+     "min": 0.3286,
+     "max": 0.4714,
+     "color": "#C7E9C0"
+    },
+    {
+     "c": 4,
+     "min": 0.4714,
+     "max": 0.6143,
+     "color": "#74C476"
+    },
+    {
+     "c": 5,
+     "min": 0.6143,
+     "max": 0.7571,
+     "color": "#238B45"
+    },
+    {
+     "c": 6,
+     "min": 0.7571,
+     "max": 0.9,
+     "color": "#00441B"
+    }
+   ],
+   "SAVI": [
+    {
+     "c": 0,
+     "min": -0.1,
+     "max": 0.0571,
+     "color": "#8C510A"
+    },
+    {
+     "c": 1,
+     "min": 0.0571,
+     "max": 0.2143,
+     "color": "#D8B365"
+    },
+    {
+     "c": 2,
+     "min": 0.2143,
+     "max": 0.3714,
+     "color": "#F6E8C3"
+    },
+    {
+     "c": 3,
+     "min": 0.3714,
+     "max": 0.5286,
+     "color": "#C7E9C0"
+    },
+    {
+     "c": 4,
+     "min": 0.5286,
+     "max": 0.6857,
+     "color": "#74C476"
+    },
+    {
+     "c": 5,
+     "min": 0.6857,
+     "max": 0.8429,
+     "color": "#238B45"
+    },
+    {
+     "c": 6,
+     "min": 0.8429,
+     "max": 1.0,
+     "color": "#00441B"
+    }
+   ]
+  },
+  "analysisScaleM": 30,
+  "contextScaleM": 60,
+  "available": [
+   "NDVI:2026",
+   "SAVI:2026"
+  ],
+  "note": "Classified vector polygons, not raster tiles: statistics are computed at 30 m, zone detail is cut at 30 m and the surrounding study area at 60 m for file size."
+ },
+ "rehabYearInferred": {
+  "bumamani": 2026,
+  "central_dune": 2021,
+  "north_dune": 2025,
+  "south_dune": 2023,
+  "south_dune_west": 2025
+ },
+ "generatedAt": "2026-11-30T08:46:21+00:00"
+}

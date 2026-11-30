@@ -6,11 +6,11 @@
  * so that a slow Earth Engine reply cannot overwrite a newer selection.
  */
 
-import { YEARS } from '../config/app';
 import { loadGeoBundle, zoneInfoFromCollection, type GeoBundle } from '../services/geoData';
 import { IndexServiceError, type IndexName, type IndexService } from '../services/IndexService';
 import { createStore, type Store } from './store';
 import {
+  idleSurface,
   idleTile,
   initialAppState,
   type AppState,
@@ -37,6 +37,10 @@ export class AppController {
   private seriesToken = 0;
   private tileToken = 0;
   private compareTileToken = 0;
+  private surfaceToken = 0;
+  private compareSurfaceToken = 0;
+  /** Set once the user picks a year, so meta cannot move it under them. */
+  private yearTouched = false;
 
   constructor(service: IndexService) {
     this.service = service;
@@ -61,6 +65,7 @@ export class AppController {
       this.loadSeries(),
       this.loadStats(),
       this.loadTiles(),
+      this.loadSurface(),
       this.loadScenes(this.state.year),
     ]);
   }
@@ -91,9 +96,34 @@ export class AppController {
     try {
       const meta = await this.service.getMeta();
       this.patch({ meta, metaStatus: 'ready' });
+      this.adoptMetaYears(meta.years);
     } catch (err) {
       this.patch({ metaStatus: 'error', metaError: messageFor(err) });
     }
+  }
+
+  /**
+   * meta.years is authoritative: the engine decides which seasons are complete.
+   * On first load the selection jumps to the newest year; after the user has
+   * chosen one it is only clamped into range.
+   */
+  private adoptMetaYears(years: number[] | undefined): void {
+    if (!years?.length) return;
+    const sorted = [...years].sort((a, b) => a - b);
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+
+    const year = this.yearTouched
+      ? Math.min(last, Math.max(first, this.state.year))
+      : last;
+    const compareYear = Math.min(last, Math.max(first, this.state.compareYear));
+
+    this.patch({ years: sorted, year, compareYear });
+  }
+
+  private yearRange(): [number, number] {
+    const years = this.state.years;
+    return [years[0], years[years.length - 1]];
   }
 
   // ---- loads -----------------------------------------------------------
@@ -184,6 +214,56 @@ export class AppController {
     }
   }
 
+  /**
+   * The classified vector index layer for the selected index-year.
+   *
+   * A missing layer is "unavailable", not an error: an incremental engine run
+   * only writes the latest season, so older years legitimately have none.
+   */
+  async loadSurface(): Promise<void> {
+    const token = ++this.surfaceToken;
+    const { index, year } = this.state;
+    this.patch({ surfacePrimary: { status: 'loading', surface: null, error: null } });
+    try {
+      const surface = await this.service.getSurface(index, year);
+      if (token !== this.surfaceToken) return;
+      this.patch({
+        surfacePrimary: surface
+          ? { status: 'ready', surface, error: null }
+          : { status: 'unavailable', surface: null, error: null },
+      });
+    } catch (err) {
+      if (token !== this.surfaceToken) return;
+      this.patch({ surfacePrimary: { status: 'error', surface: null, error: messageFor(err) } });
+    }
+  }
+
+  async loadCompareSurface(): Promise<void> {
+    const token = ++this.compareSurfaceToken;
+    const { index, compare, compareYear } = this.state;
+    if (!compare) {
+      this.patch({ surfaceCompare: idleSurface });
+      return;
+    }
+    this.patch({ surfaceCompare: { status: 'loading', surface: null, error: null } });
+    try {
+      const surface = await this.service.getSurface(index, compareYear);
+      if (token !== this.compareSurfaceToken) return;
+      this.patch({
+        surfaceCompare: surface
+          ? { status: 'ready', surface, error: null }
+          : { status: 'unavailable', surface: null, error: null },
+      });
+    } catch (err) {
+      if (token !== this.compareSurfaceToken) return;
+      this.patch({ surfaceCompare: { status: 'error', surface: null, error: messageFor(err) } });
+    }
+  }
+
+  setSurfaceVisible(visible: boolean): void {
+    this.patch({ surfaceVisible: visible });
+  }
+
   /** Scenes are cached in state per year; the methods drawer lists them. */
   async loadScenes(year: number): Promise<void> {
     if (this.state.scenes[year]) return;
@@ -204,7 +284,7 @@ export class AppController {
     this.patch({ scenesStatus: 'loading', scenesError: null });
     try {
       const entries = await Promise.all(
-        YEARS.filter((year) => !this.state.scenes[year]).map(async (year) => {
+        this.state.years.filter((year) => !this.state.scenes[year]).map(async (year) => {
           const { scenes } = await this.service.getScenes(year);
           return [year, scenes] as const;
         }),
@@ -226,8 +306,10 @@ export class AppController {
       this.loadSeries(),
       this.loadStats(),
       this.loadTiles(),
+      this.loadSurface(),
       this.loadCompareStats(),
       this.loadCompareTiles(),
+      this.loadCompareSurface(),
     ]);
   }
 
@@ -239,16 +321,21 @@ export class AppController {
     void this.loadSeries();
     void this.loadStats();
     void this.loadTiles();
+    void this.loadSurface();
     void this.loadCompareStats();
     void this.loadCompareTiles();
+    void this.loadCompareSurface();
   }
 
   setYear(year: number): void {
-    const clamped = Math.min(YEARS[YEARS.length - 1], Math.max(YEARS[0], Math.round(year)));
+    const [first, last] = this.yearRange();
+    const clamped = Math.min(last, Math.max(first, Math.round(year)));
+    this.yearTouched = true;
     if (this.state.year === clamped) return;
     this.patch({ year: clamped });
     void this.loadStats();
     void this.loadTiles();
+    void this.loadSurface();
     void this.loadScenes(clamped);
   }
 
@@ -257,11 +344,13 @@ export class AppController {
   }
 
   setCompareYear(year: number): void {
-    const clamped = Math.min(YEARS[YEARS.length - 1], Math.max(YEARS[0], Math.round(year)));
+    const [first, last] = this.yearRange();
+    const clamped = Math.min(last, Math.max(first, Math.round(year)));
     if (this.state.compareYear === clamped) return;
     this.patch({ compareYear: clamped });
     void this.loadCompareStats();
     void this.loadCompareTiles();
+    void this.loadCompareSurface();
     void this.loadScenes(clamped);
   }
 
@@ -270,6 +359,7 @@ export class AppController {
     this.patch({ compare });
     void this.loadCompareStats();
     void this.loadCompareTiles();
+    void this.loadCompareSurface();
     if (compare) void this.loadScenes(this.state.compareYear);
   }
 

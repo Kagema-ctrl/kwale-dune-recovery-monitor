@@ -5,6 +5,7 @@
 import { DEFAULT_YEAR, YEAR_START, YEARS } from '../config/app';
 import type {
   IndexName,
+  IndexSurface,
   MetaResponse,
   Scene,
   StatRow,
@@ -22,6 +23,13 @@ export interface TileState {
   error: string | null;
 }
 
+/** The classified vector index layer standing in for a raster. */
+export interface SurfaceState {
+  status: TileStatus;
+  surface: IndexSurface | null;
+  error: string | null;
+}
+
 /** Zone attributes as delivered in zones.geojson. */
 export interface ZoneFeatureInfo {
   zoneId: string;
@@ -33,6 +41,12 @@ export interface ZoneFeatureInfo {
 
 export interface AppState {
   // ---- user selections -------------------------------------------------
+  /**
+   * Analysis years. Seeded from src/config/app.ts and replaced by meta.years as
+   * soon as the engine's meta.json loads, so a newly processed season appears
+   * without a code change.
+   */
+  years: number[];
   index: IndexName;
   year: number;
   compare: boolean;
@@ -69,9 +83,15 @@ export interface AppState {
   seriesStatus: AsyncStatus;
   seriesError: string | null;
 
-  // ---- raster tiles ----------------------------------------------------
+  // ---- raster tiles (API contract) -------------------------------------
   tilePrimary: TileState;
   tileCompare: TileState;
+
+  // ---- vector index surface (Earth Engine static output) ---------------
+  surfacePrimary: SurfaceState;
+  surfaceCompare: SurfaceState;
+  /** Draw the index surface at all? Users may want the basemap bare. */
+  surfaceVisible: boolean;
 
   // ---- scenes ----------------------------------------------------------
   scenes: Record<number, Scene[]>;
@@ -84,9 +104,11 @@ export interface AppState {
 }
 
 export const idleTile: TileState = { status: 'idle', tile: null, error: null };
+export const idleSurface: SurfaceState = { status: 'idle', surface: null, error: null };
 
 export function initialAppState(isSample: boolean, sourceLabel: string): AppState {
   return {
+    years: [...YEARS],
     index: 'NDVI',
     year: DEFAULT_YEAR,
     compare: false,
@@ -118,6 +140,10 @@ export function initialAppState(isSample: boolean, sourceLabel: string): AppStat
 
     tilePrimary: idleTile,
     tileCompare: idleTile,
+
+    surfacePrimary: idleSurface,
+    surfaceCompare: idleSurface,
+    surfaceVisible: true,
 
     scenes: {},
     scenesStatus: 'idle',

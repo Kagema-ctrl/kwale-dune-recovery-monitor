@@ -4,7 +4,7 @@
  * the Earth Engine script and this front end can be kept in step.
  */
 
-export type DataSource = 'mock' | 'api';
+export type DataSource = 'static' | 'mock' | 'api';
 
 /** First and last year of the analysis. Change here only. */
 export const YEAR_START = 2000;
@@ -28,9 +28,15 @@ export const MINING_START_YEAR = 2013;
 /** Valid-pixel fraction below which a record is flagged "low data quality". */
 export const LOW_QUALITY_THRESHOLD = 0.7;
 
-/** Which service implementation to use. One line to switch. */
+/**
+ * Which service implementation to use. One line to switch.
+ *  - "static": the JSON the Earth Engine workflow commits into public/data
+ *    (what the deployed site uses);
+ *  - "mock": deterministic synthetic sample data, for UI work offline;
+ *  - "api": a live backend implementing docs/api-contract.md.
+ */
 export const DATA_SOURCE: DataSource =
-  (import.meta.env?.VITE_DATA_SOURCE as DataSource) ?? 'mock';
+  (import.meta.env?.VITE_DATA_SOURCE as DataSource) ?? 'static';
 
 /** Base URL of the backend API. Never contains credentials. */
 export const API_BASE_URL: string =
@@ -45,6 +51,24 @@ export const DATA_FILES = {
   miningLease: 'data/mining_lease.geojson',
   zones: 'data/zones.geojson',
   water: 'data/water.geojson',
+  /** Tailings storage facility: display only, never analysed. */
+  tsf: 'data/tsf.geojson',
+} as const;
+
+/** Files the Earth Engine workflow writes, read by StaticIndexService. */
+export const STATIC_FILES = {
+  meta: 'data/meta.json',
+  stats: 'data/stats.json',
+  scenes: 'data/scenes.json',
+} as const;
+
+/** Provenance of each boundary layer, shown in the methods drawer. */
+export const LAYER_SOURCES = {
+  miningLease: 'Base Titanium operations map (2024), digitised by the author',
+  studyArea: 'Author-defined analysis extent',
+  zones: 'Author-digitised dune blocks and gazetted forest reserves',
+  water: 'Author-digitised surface water bodies',
+  tsf: 'Base Titanium operations map (2024), digitised by the author',
 } as const;
 
 /** Map view defaults (study-area centroid, WGS84). */

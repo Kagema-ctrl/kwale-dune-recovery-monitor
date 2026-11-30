@@ -12,10 +12,57 @@ export interface MetaResponse {
   years: number[];
   season: { startMonth: number; endMonth: number };
   cloudRule: string;
-  composite: 'median';
+  /** Free text: the engine reports "median of per-scene indices". */
+  composite: string;
   collection: string[];
   palette: string[];
   domain: { NDVI: [number, number]; SAVI: [number, number] };
+
+  // ---- fields the Earth Engine engine adds (absent on a bare API) ----
+  /** Roy et al. (2016) TM/ETM+ to OLI harmonisation applied? */
+  harmonisedToOLI?: boolean;
+  /** Inward buffer applied to each zone before reducing, in metres (negative). */
+  edgeBufferM?: number;
+  /** Valid-pixel fraction below which a zone-year is flagged. */
+  lowQualityThreshold?: number;
+  /** Rehabilitation year inferred from the imagery, per mined zone. */
+  rehabYearInferred?: Record<string, number>;
+  /** Classified vector index layers, in place of raster tiles. */
+  vectors?: VectorLayerMeta;
+  /** ISO timestamp of the engine run that produced this data. */
+  generatedAt?: string;
+}
+
+/** One palette class of the vector index surface. */
+export interface SurfaceClass {
+  c: number;
+  min: number;
+  max: number;
+  color: string;
+}
+
+export interface VectorLayerMeta {
+  /** e.g. "data/index_vectors/{index}/{year}.geojson". */
+  urlTemplate: string;
+  classes: Record<IndexName, SurfaceClass[]>;
+  analysisScaleM: number;
+  contextScaleM: number;
+  /** "NDVI:2024" entries the last run wrote. */
+  available: string[];
+  note: string;
+}
+
+/**
+ * The index surface: classified polygons standing in for a raster.
+ * Drawn without outlines and non-interactive, so zone clicks still land.
+ */
+export interface IndexSurface {
+  index: IndexName;
+  year: number;
+  /** GeoJSON FeatureCollection; each feature carries `c` (class) and `r` (scale). */
+  geojson: unknown;
+  classes: SurfaceClass[];
+  featureCount: number;
 }
 
 export interface TileResponse {
@@ -79,6 +126,11 @@ export interface IndexService {
   getMeta(): Promise<MetaResponse>;
   /** Resolves to null when no raster is available (the mock has no tiles). */
   getTiles(index: IndexName, year: number): Promise<TileResponse | null>;
+  /**
+   * The classified vector index surface for one index-year, or null when this
+   * implementation has none, in which case the map shows a notice.
+   */
+  getSurface(index: IndexName, year: number): Promise<IndexSurface | null>;
   getStats(index: IndexName, year: number): Promise<StatsResponse>;
   getSeries(index: IndexName): Promise<StatsResponse>;
   getScenes(year: number): Promise<ScenesResponse>;

@@ -3,7 +3,7 @@
  * on. The map region reacts by opening a second synced Leaflet map.
  */
 
-import { YEARS, seasonLabel } from '../config/app';
+import { seasonLabel } from '../config/app';
 import type { AppController } from '../state/controller';
 import { el } from '../ui/dom';
 
@@ -18,10 +18,17 @@ export function CompareControl(controller: AppController): HTMLElement {
     id: 'compare-year',
     'aria-label': 'Comparison year',
   }) as HTMLSelectElement;
-  for (const year of YEARS) {
-    select.appendChild(el('option', { value: String(year), text: String(year) }));
-  }
-  select.value = String(controller.state.compareYear);
+
+  const fillYears = () => {
+    const current = controller.state.compareYear;
+    select.replaceChildren(
+      ...controller.state.years.map((year) =>
+        el('option', { value: String(year), text: String(year) }),
+      ),
+    );
+    select.value = String(current);
+  };
+  fillYears();
 
   const season = el('span', {
     class: 'season-window',
@@ -47,6 +54,8 @@ export function CompareControl(controller: AppController): HTMLElement {
       secondary.hidden = !compare;
     },
   );
+
+  controller.store.watch((s) => s.years, fillYears);
 
   controller.store.watch(
     (s) => s.compareYear,
