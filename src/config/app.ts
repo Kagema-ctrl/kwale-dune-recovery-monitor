@@ -75,6 +75,18 @@ export const LAYER_SOURCES = {
 export const MAP_DEFAULT_CENTER: [number, number] = [-4.4047, 39.4467];
 export const MAP_DEFAULT_ZOOM = 11;
 
+/**
+ * Study attribution, shown in the welcome window.
+ *
+ * TO CONFIRM: both values are placeholders pending the author's confirmation.
+ */
+export const STUDY = {
+  author: 'Iddy Katana Nzaro',
+  institution: 'University of Nairobi',
+  /** Flip to true once the author has confirmed the two values above. */
+  confirmed: false,
+} as const;
+
 /** Credits shown in the Leaflet attribution control for every view. */
 export const DATA_CREDIT =
   'Landsat data: USGS, processed in Google Earth Engine';

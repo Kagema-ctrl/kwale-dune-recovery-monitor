@@ -35,7 +35,7 @@ export function AnalysisPanel(controller: AppController): HTMLElement {
 
   const tablist = el(
     'div',
-    { class: 'panel-tabs', role: 'tablist', 'aria-label': 'Analysis views' },
+    { class: 'panel-tabs', role: 'tablist', 'aria-label': 'Analysis views', 'data-tour': 'tabs' },
     buttons,
   );
 

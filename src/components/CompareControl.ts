@@ -65,7 +65,7 @@ export function CompareControl(controller: AppController): HTMLElement {
     },
   );
 
-  return el('div', { class: 'rail-block' }, [
+  return el('div', { class: 'rail-block', 'data-tour': 'compare' }, [
     el('span', { class: 'label', text: 'Compare' }),
     el('div', { class: 'switch-row' }, [
       el('label', { class: 'switch', for: 'compare-toggle' }, [

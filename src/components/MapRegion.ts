@@ -18,6 +18,7 @@ import type { SurfaceState, TileState } from '../state/appState';
 import { zoneViews } from '../state/selectors';
 import { el } from '../ui/dom';
 import { InfoCard } from './InfoCard';
+import { LAYOUT_CHANGE_EVENT } from './Onboarding';
 import { Legend } from './Legend';
 
 export function MapRegion(controller: AppController): HTMLElement {
@@ -28,6 +29,7 @@ export function MapRegion(controller: AppController): HTMLElement {
   const region = el('section', {
     class: 'map-region',
     id: 'main-map',
+    'data-tour': 'map',
     'aria-label': 'Index map',
   }, [pair]);
 
@@ -205,6 +207,8 @@ export function MapRegion(controller: AppController): HTMLElement {
     observeCompareFrame = (frame: HTMLElement) => observer.observe(frame);
   }
   window.addEventListener('resize', invalidateAll);
+  // An overlay closing can change what is visible; Leaflet must re-measure.
+  window.addEventListener(LAYOUT_CHANGE_EVENT, invalidateAll);
 
   // Fonts and late stylesheets can change the layout after first paint.
   window.addEventListener('load', invalidateAll, { once: true });

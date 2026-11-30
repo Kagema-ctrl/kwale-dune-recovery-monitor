@@ -5,6 +5,8 @@
 
 import { YEAR_END, YEAR_START, seasonWindowLabel } from '../config/app';
 import type { AppController } from '../state/controller';
+import { GUIDE_BUTTON_LABEL } from '../content/onboarding';
+import { OPEN_GUIDE_EVENT } from './Onboarding';
 import { el } from '../ui/dom';
 
 export function Header(controller: AppController): HTMLElement {
@@ -14,9 +16,23 @@ export function Header(controller: AppController): HTMLElement {
     type: 'button',
     'aria-expanded': 'false',
     'aria-controls': 'methods-drawer',
+    'data-tour': 'methods',
     text: 'Methods',
   });
   methodsButton.addEventListener('click', () => controller.toggleMethods());
+
+  const guideButton = el('button', {
+    type: 'button',
+    'data-tour': 'guide',
+    text: GUIDE_BUTTON_LABEL,
+    title: 'What this app shows, and a short guided tour',
+  });
+  // Decoupled on purpose: the header does not need to know the onboarding exists.
+  guideButton.addEventListener('click', () => {
+    // Carry the trigger so focus can return here, even when the click was
+    // programmatic and never moved focus.
+    window.dispatchEvent(new CustomEvent(OPEN_GUIDE_EVENT, { detail: { trigger: guideButton } }));
+  });
 
   const sourceTag = el('span', {
     class: 'tag',
@@ -54,7 +70,13 @@ export function Header(controller: AppController): HTMLElement {
         el('h1', { class: 'header-title', text: 'Kwale Dune Recovery Monitor' }),
         subtitle,
       ]),
-      el('div', { class: 'header-meta' }, [badge, sourceTag, updated, methodsButton]),
+      el('div', { class: 'header-meta' }, [
+        badge,
+        sourceTag,
+        updated,
+        guideButton,
+        methodsButton,
+      ]),
     ]),
   ]);
 

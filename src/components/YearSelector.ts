@@ -45,6 +45,7 @@ export function YearSelector(controller: AppController): HTMLElement {
   const season = el('span', { class: 'season-window', text: seasonLabel(controller.state.year) });
   const flag = el('span', {
     class: 'quality-flag',
+    'data-tour': 'quality',
     text: 'Low data quality',
     title: 'Fewer than 70 % of pixels were valid in at least one zone this year',
   });
@@ -78,7 +79,7 @@ export function YearSelector(controller: AppController): HTMLElement {
   controller.store.watch((s) => s.zoneFeatures, sync);
   sync();
 
-  return el('div', { class: 'rail-block' }, [
+  return el('div', { class: 'rail-block', 'data-tour': 'year' }, [
     el('span', { class: 'label', text: 'Year' }),
     el('div', { class: 'year-row' }, [prev, value, next]),
     slider,

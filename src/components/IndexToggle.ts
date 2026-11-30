@@ -52,7 +52,7 @@ export function IndexToggle(controller: AppController): HTMLElement {
   controller.store.watch((s) => s.index, sync);
   sync(controller.state.index);
 
-  return el('div', { class: 'rail-block' }, [
+  return el('div', { class: 'rail-block', 'data-tour': 'index' }, [
     el('span', { class: 'label', id: 'index-label', text: 'Index' }),
     group,
   ]);

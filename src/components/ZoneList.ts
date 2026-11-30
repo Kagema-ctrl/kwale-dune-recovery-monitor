@@ -47,7 +47,7 @@ export function ZoneList(controller: AppController): HTMLElement {
   controller.store.watch((s) => s.meta, render);
   render();
 
-  return el('div', { class: 'rail-block' }, [
+  return el('div', { class: 'rail-block', 'data-tour': 'zones' }, [
     el('span', { class: 'label', text: 'Zones' }),
     list,
     note,

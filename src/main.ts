@@ -8,12 +8,14 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/leaflet.css';
+import './styles/onboarding.css';
 
 import { AnalysisPanel } from './components/AnalysisPanel';
 import { ControlRail } from './components/ControlRail';
 import { Header } from './components/Header';
 import { MapRegion } from './components/MapRegion';
 import { MethodsDrawer } from './components/MethodsDrawer';
+import { createOnboarding } from './components/Onboarding';
 import { createIndexService } from './services';
 import { AppController } from './state/controller';
 
@@ -29,6 +31,7 @@ function mount(): void {
     MapRegion(controller),
     AnalysisPanel(controller),
     ...MethodsDrawer(controller),
+    ...createOnboarding(controller).elements,
   );
 
   // Escape closes the drawer and the info card from anywhere.
