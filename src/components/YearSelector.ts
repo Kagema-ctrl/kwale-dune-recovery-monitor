@@ -9,6 +9,7 @@
 import { seasonLabel } from '../config/app';
 import type { AppController } from '../state/controller';
 import { isLowQuality, statRow, drawnZoneIds } from '../state/selectors';
+import { OPEN_REPORT_EVENT } from './ReportBuilder';
 import { el } from '../ui/dom';
 
 export function YearSelector(controller: AppController): HTMLElement {
@@ -79,11 +80,26 @@ export function YearSelector(controller: AppController): HTMLElement {
   controller.store.watch((s) => s.zoneFeatures, sync);
   sync();
 
+  // Opens the report builder with this year already chosen as the status year.
+  const reportButton = el('button', {
+    type: 'button',
+    class: 'year-report',
+    text: 'Report on this year',
+  });
+  reportButton.addEventListener('click', () => {
+    window.dispatchEvent(
+      new CustomEvent(OPEN_REPORT_EVENT, {
+        detail: { year: controller.state.year, type: 'status', trigger: reportButton },
+      }),
+    );
+  });
+
   return el('div', { class: 'rail-block', 'data-tour': 'year' }, [
     el('span', { class: 'label', text: 'Year' }),
     el('div', { class: 'year-row' }, [prev, value, next]),
     slider,
     el('div', { class: 'year-row' }, [season]),
     flag,
+    reportButton,
   ]);
 }

@@ -75,6 +75,11 @@ export class AppController {
     ]);
   }
 
+  /** The loaded boundary layers, for consumers that draw their own map. */
+  get geoBundle(): GeoBundle | null {
+    return this.geo;
+  }
+
   onGeo(listener: (bundle: GeoBundle) => void): () => void {
     if (this.geo) listener(this.geo);
     this.geoListeners.add(listener);
@@ -290,6 +295,18 @@ export class AppController {
     } catch (err) {
       if (token !== this.compareSurfaceToken) return;
       this.patch({ surfaceCompare: { status: 'error', surface: null, error: messageFor(err) } });
+    }
+  }
+
+  /**
+   * Fetch a surface for any index-year without disturbing the app's own state.
+   * The report draws years the map is not currently showing.
+   */
+  async fetchSurface(index: IndexName, year: number) {
+    try {
+      return await this.service.getSurface(index, year);
+    } catch {
+      return null;
     }
   }
 

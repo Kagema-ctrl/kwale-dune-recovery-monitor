@@ -148,6 +148,11 @@
   padding: 1px var(--space-2);
 }
 
+.year-report {
+  align-self: flex-start;
+  font-size: var(--text-xs);
+}
+
 /* ---- switch (compare mode) --------------------------------------------- */
 
 .switch-row {

@@ -7,6 +7,7 @@ import { YEAR_END, YEAR_START, seasonWindowLabel } from '../config/app';
 import type { AppController } from '../state/controller';
 import { GUIDE_BUTTON_LABEL } from '../content/onboarding';
 import { OPEN_GUIDE_EVENT } from './Onboarding';
+import { OPEN_REPORT_EVENT } from './ReportBuilder';
 import { el } from '../ui/dom';
 
 export function Header(controller: AppController): HTMLElement {
@@ -20,6 +21,18 @@ export function Header(controller: AppController): HTMLElement {
     text: 'Methods',
   });
   methodsButton.addEventListener('click', () => controller.toggleMethods());
+
+  const reportButton = el('button', {
+    type: 'button',
+    'data-tour': 'report',
+    text: 'Report',
+    title: 'Build a printable recovery report',
+  });
+  reportButton.addEventListener('click', () => {
+    window.dispatchEvent(
+      new CustomEvent(OPEN_REPORT_EVENT, { detail: { trigger: reportButton } }),
+    );
+  });
 
   const guideButton = el('button', {
     type: 'button',
@@ -74,6 +87,7 @@ export function Header(controller: AppController): HTMLElement {
         badge,
         sourceTag,
         updated,
+        reportButton,
         guideButton,
         methodsButton,
       ]),
