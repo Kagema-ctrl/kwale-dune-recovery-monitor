@@ -68,6 +68,10 @@ export class AppController {
       this.loadTiles(),
       this.loadSurface(),
       this.loadScenes(this.state.year),
+      // No-ops while compare is off, but correct if it starts on.
+      this.loadCompareStats(),
+      this.loadCompareTiles(),
+      this.loadCompareSurface(),
     ]);
   }
 

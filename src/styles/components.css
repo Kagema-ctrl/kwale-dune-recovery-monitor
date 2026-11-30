@@ -12,6 +12,11 @@
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   flex-wrap: wrap;
+  min-width: 0;
+}
+
+.header-inner > * {
+  min-width: 0;
 }
 
 .header-title {
@@ -30,6 +35,7 @@
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .tag {
@@ -290,7 +296,8 @@
 }
 
 .raster-controls {
-  bottom: var(--space-5);
+  /* Clear of the attribution control and the scale bar along the bottom edge. */
+  bottom: var(--space-6);
   left: var(--space-2);
   width: min(300px, calc(100% - 2 * var(--space-2)));
   display: flex;
@@ -696,6 +703,22 @@
 
 .scene-list li .scene-id {
   color: var(--ink);
+}
+
+/* ---- narrow screens -----------------------------------------------------
+   The provenance tags are long and nowrap by default; on a phone two of them
+   on one line push the whole grid column wider than the viewport, which also
+   stretches the map. Let them wrap instead. */
+
+@media (max-width: 879px) {
+  .tag,
+  .badge-sample {
+    white-space: normal;
+  }
+
+  .header-title {
+    font-size: var(--text-lg);
+  }
 }
 
 /* ---- per-map corner label (compare mode) -------------------------------- */

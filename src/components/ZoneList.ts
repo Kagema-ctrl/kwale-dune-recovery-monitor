@@ -22,6 +22,8 @@ export function ZoneList(controller: AppController): HTMLElement {
   });
   clearButton.addEventListener('click', () => controller.selectZone(null));
 
+  const note = el('p', { class: 'hint' });
+
   const render = () => {
     const state = controller.state;
     const views = zoneViews(state);
@@ -30,6 +32,14 @@ export function ZoneList(controller: AppController): HTMLElement {
       views.map((zone) => zoneItem(zone, state.selectedZoneId === zone.id, controller)),
     );
     clearButton.disabled = state.selectedZoneId === null;
+
+    // Recomputed on every render: counting once at construction time reported
+    // every zone as pending, because the GeoJSON had not loaded yet.
+    const pending = views.filter((z) => z.pending).length;
+    note.textContent =
+      pending === 0
+        ? `All ${views.length} zone boundaries are available.`
+        : `${pending} of ${views.length} zone boundaries are still pending and are not drawn or charted.`;
   };
 
   controller.store.watch((s) => s.zoneFeatures, render);
@@ -37,18 +47,10 @@ export function ZoneList(controller: AppController): HTMLElement {
   controller.store.watch((s) => s.meta, render);
   render();
 
-  const pendingCount = zoneViews(controller.state).filter((z) => z.pending).length;
-
   return el('div', { class: 'rail-block' }, [
     el('span', { class: 'label', text: 'Zones' }),
     list,
-    el('p', {
-      class: 'hint',
-      text:
-        pendingCount > 0
-          ? `${pendingCount} of 6 zone boundaries are still pending and are not drawn or charted.`
-          : 'All six zone boundaries are available.',
-    }),
+    note,
     clearButton,
   ]);
 }

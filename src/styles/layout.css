@@ -1,16 +1,36 @@
 /* ==========================================================================
-   Page layout. Desktop-first grid, degrading to a single column at phone
-   width. Nothing ever scrolls horizontally.
+   Page layout.
+
+   Desktop is an app shell: the grid owns the viewport height, the rail and the
+   analysis panel scroll inside it, and the map column inherits a *definite*
+   height all the way down to the Leaflet canvas.
+
+   That matters more than it looks. Leaflet needs a container with real height
+   at layout time; a percentage height resolved against an indefinite parent,
+   or a frame whose only child is absolutely positioned, collapses to zero and
+   the map silently draws nothing at all.
+
+   Below 1280px the panel moves under the map and the page scrolls normally, so
+   the map column is given an explicit viewport-relative height instead.
    ========================================================================== */
 
 .app {
   display: grid;
-  min-height: 100vh;
+  height: 100vh;
   grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--panel-width);
+  /* minmax(0, 1fr): without the 0 minimum the row floors at its content height
+     and the map column can push the shell taller than the viewport. */
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     'header header header'
     'rail   map    panel';
+}
+
+/* Dynamic viewport height: avoids the mobile browser chrome jumping the layout. */
+@supports (height: 100dvh) {
+  .app {
+    height: 100dvh;
+  }
 }
 
 .app-header {
@@ -29,15 +49,7 @@
   gap: var(--space-5);
   overflow-y: auto;
   min-width: 0;
-}
-
-.map-region {
-  grid-area: map;
-  position: relative;
-  min-width: 0;
-  min-height: 420px;
-  display: flex;
-  flex-direction: column;
+  min-height: 0;
 }
 
 .analysis-panel {
@@ -46,50 +58,79 @@
   background: var(--surface);
   overflow-y: auto;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-/* The two map canvases in compare mode. */
-.map-pair {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* Explicit row sizing: the only child is an absolutely positioned canvas, so
-     a content-sized row would collapse to zero and Leaflet would load nothing. */
-  grid-auto-rows: minmax(0, 1fr);
+/* ---- map column --------------------------------------------------------- */
+
+.map-region {
+  grid-area: map;
+  position: relative;      /* the overlays position against this */
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  height: 100%;
+}
+
+/* Holds one canvas normally, two side by side in compare mode. */
+.map-pair {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
 }
 
 .map-pair.is-compare {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--hairline);
   background: var(--rule);
 }
 
+/* Identical for the primary and the compare map: same class, same rules, so
+   the two can never size differently. */
 .map-frame {
-  position: relative;
+  position: relative;      /* the per-map corner label positions against this */
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   height: 100%;
   background: var(--paper);
 }
 
+/* Fills its frame by flow, not by absolute positioning: an absolutely
+   positioned child contributes no height, which would collapse the frame. */
 .map-canvas {
-  position: absolute;
-  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 /* ---- 1280px and below: analysis panel moves under the map --------------- */
 
 @media (max-width: 1279px) {
   .app {
+    height: auto;
+    min-height: 100vh;
     grid-template-columns: var(--rail-width) minmax(0, 1fr);
-    grid-template-rows: auto minmax(520px, 1fr) auto;
+    grid-template-rows: auto auto auto;
     grid-template-areas:
       'header header'
       'rail   map'
       'panel  panel';
+  }
+
+  /* The page scrolls now, so the panels size to their content. */
+  .control-rail,
+  .analysis-panel {
+    overflow-y: visible;
+  }
+
+  /* No definite shell height to inherit: state one. */
+  .map-region {
+    height: 70vh;
+    min-height: 420px;
   }
 
   .analysis-panel {
@@ -124,8 +165,7 @@
 
   /* Side-by-side maps stack at phone width. */
   .map-pair.is-compare {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    flex-direction: column;
   }
 }
 

@@ -39,6 +39,7 @@ function mount(): void {
   });
 
   void controller.init();
+
 }
 
 mount();

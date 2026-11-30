@@ -19,14 +19,16 @@ export interface BasemapDefinition {
 
 export const BASEMAPS: BasemapDefinition[] = [
   {
+    // CARTO Positron now returns "API KEY REQUIRED" tiles, so the light
+    // basemap is Esri's Light Gray Canvas: still key-free, still a muted
+    // cartographic base, and the same provider as the imagery layer.
     id: 'light',
     label: 'Light',
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 19,
+    url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    maxZoom: 16,
     attribution:
-      'Basemap &copy; <a href="https://carto.com/attributions">CARTO</a> (Positron), ' +
-      'data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      'Basemap &copy; <a href="https://www.esri.com/">Esri</a> Light Gray Canvas ' +
+      '(Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS User Community)',
   },
   {
     id: 'imagery',

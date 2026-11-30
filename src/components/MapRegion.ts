@@ -9,6 +9,7 @@
 
 import { seasonLabel } from '../config/app';
 import { BASEMAPS } from '../map/basemaps';
+import { assertMapHealth } from '../map/mapHealth';
 import { MapView } from '../map/MapView';
 import { syncMaps, type MapSync } from '../map/syncMaps';
 import type { GeoBundle } from '../services/geoData';
@@ -106,6 +107,8 @@ export function MapRegion(controller: AppController): HTMLElement {
     requestAnimationFrame(() => {
       primary.invalidate();
       compareView?.invalidate();
+      // Dev-only: a blank map is silent in Leaflet, so say so loudly here.
+      if (import.meta.env?.DEV) assertMapHealth('MapRegion');
     });
   }
 
@@ -115,6 +118,10 @@ export function MapRegion(controller: AppController): HTMLElement {
     (s) => s.compare,
     (compare) => (compare ? openCompare() : closeCompare()),
   );
+
+  // watch() only fires on a change, so honour compare mode if it is already on
+  // when the region is built.
+  if (controller.state.compare) openCompare();
 
   controller.store.watch(
     (s) => s.basemap,
