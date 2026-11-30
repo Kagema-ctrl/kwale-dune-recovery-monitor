@@ -222,14 +222,22 @@ def vector_features(classed, geometry, scale):
     cloud-speckled year can fragment well beyond that, so the coarser retry keeps
     a thin year from failing the whole run.
     """
-    for attempt_scale in (scale, FALLBACK_SCALE):
+    attempts = [scale] + [s for s in (FALLBACK_SCALE, FALLBACK_SCALE * 2) if s > scale]
+    for i, attempt_scale in enumerate(attempts):
+        last = i == len(attempts) - 1
         try:
             gj = vectorise(classed, geometry, attempt_scale).getInfo()
         except ee.EEException as err:
-            if "5000 elements" not in str(err) or attempt_scale == FALLBACK_SCALE:
+            if "5000 elements" not in str(err):
                 raise
-            print(f"      fragmented at {attempt_scale} m, retrying at {FALLBACK_SCALE} m")
-            continue
+            if not last:
+                print(f"      fragmented at {attempt_scale} m, retrying at {attempts[i + 1]} m")
+                continue
+            # A year too speckled to vectorise is a display gap, not a failure:
+            # the statistics are unaffected and the map reports no layer. Failing
+            # here would throw away a long run over one cloudy season.
+            print(f"      still fragmented at {attempt_scale} m - skipping this layer")
+            return [], attempt_scale
         feats = [{"type": "Feature",
                   "properties": {"c": int(f["properties"]["c"]), "r": attempt_scale},
                   "geometry": round_geometry(f["geometry"])}
