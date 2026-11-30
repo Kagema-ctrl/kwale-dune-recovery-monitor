@@ -25,12 +25,27 @@ export interface MetaResponse {
   edgeBufferM?: number;
   /** Valid-pixel fraction below which a zone-year is flagged. */
   lowQualityThreshold?: number;
-  /** Rehabilitation year inferred from the imagery, per mined zone. */
-  rehabYearInferred?: Record<string, number>;
+  /**
+   * Rehabilitation year inferred from the imagery, per mined zone.
+   * null means no sustained recovery has been detected yet.
+   */
+  rehabYearInferred?: Record<string, number | null>;
+  /** Plain-language statement of the rule that produced those years. */
+  rehabRule?: string;
+  /** Each mined zone's own pre-mining mean, the baseline-ratio denominator. */
+  baseline?: BaselineMeta;
   /** Classified vector index layers, in place of raster tiles. */
   vectors?: VectorLayerMeta;
   /** ISO timestamp of the engine run that produced this data. */
   generatedAt?: string;
+}
+
+export interface BaselineMeta {
+  /** Inclusive [first, last] pre-mining window. */
+  years: [number, number] | number[];
+  note: string;
+  /** zoneId -> index -> mean over good-quality years in the window. */
+  means: Record<string, Partial<Record<IndexName, number>>>;
 }
 
 /** One palette class of the vector index surface. */

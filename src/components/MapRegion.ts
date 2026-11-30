@@ -42,6 +42,7 @@ export function MapRegion(controller: AppController): HTMLElement {
   let compareFrame: HTMLElement | null = null;
   let compareView: MapView | null = null;
   let sync: MapSync | null = null;
+  let observeCompareFrame: ((frame: HTMLElement) => void) | null = null;
 
   const primary = new MapView({
     container: primaryFrame,
@@ -67,6 +68,7 @@ export function MapRegion(controller: AppController): HTMLElement {
     compareFrame = el('div', { class: 'map-frame' });
     pair.appendChild(compareFrame);
     pair.classList.add('is-compare');
+    observeCompareFrame?.(compareFrame);
 
     compareView = new MapView({
       container: compareFrame,
@@ -183,15 +185,23 @@ export function MapRegion(controller: AppController): HTMLElement {
     (year) => compareView?.setCornerLabel(seasonLabel(year)),
   );
 
-  // Panels opening and closing change the map's size.
+  // Panels opening and closing change the map's size. Watch the frames as well
+  // as the region: if a frame is the thing that starts at zero height, a region
+  // that never changes size would leave the map permanently un-invalidated.
   if (typeof ResizeObserver !== 'undefined') {
     const observer = new ResizeObserver(() => {
       primary.invalidate();
       compareView?.invalidate();
     });
     observer.observe(region);
+    observer.observe(primaryFrame);
+    observeCompareFrame = (frame: HTMLElement) => observer.observe(frame);
   }
   window.addEventListener('resize', invalidateAll);
+
+  // Fonts and late stylesheets can change the layout after first paint.
+  window.addEventListener('load', invalidateAll, { once: true });
+  invalidateAll();
 
   return region;
 }

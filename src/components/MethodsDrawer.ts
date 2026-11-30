@@ -125,6 +125,43 @@ export function MethodsDrawer(controller: AppController): HTMLElement[] {
     );
 
     sections.push(
+      section('Recovery measures', [
+        el('div', {
+          class: 'formula',
+          text: 'forest ratio = mined zone mean ÷ mean of reference forest means, same year',
+        }),
+        el('div', {
+          class: 'formula',
+          text: 'baseline ratio = mined zone mean ÷ that zone’s own pre-mining mean',
+        }),
+        el('p', {
+          class: 'hint',
+          text: meta?.baseline
+            ? `The pre-mining window is ${meta.baseline.years[0]}–${meta.baseline.years[1]}, ` +
+              'averaged over good-quality years only. ' + meta.baseline.note
+            : 'The engine has not published baseline means yet.',
+        }),
+      ]),
+    );
+
+    sections.push(
+      section('Rehabilitation year', [
+        el('p', {
+          class: 'hint',
+          text:
+            meta?.rehabRule ??
+            'Inferred from the imagery when zones.geojson records no rehabilitation year.',
+        }),
+        el('p', {
+          class: 'hint',
+          text:
+            'A zone with no detected year is shown as "not yet detected" rather than given a ' +
+            'date: it is still being stripped, or has not yet held its gain long enough.',
+        }),
+      ]),
+    );
+
+    sections.push(
       section('Trend estimation', [
         el('p', {
           class: 'hint',

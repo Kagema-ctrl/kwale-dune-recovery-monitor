@@ -30,34 +30,46 @@ export interface ZoneView {
   rehabYearInferred: number | null;
   /** The year actually used, and where it came from. */
   rehabYearUsed: number | null;
-  rehabYearSource: 'recorded' | 'inferred' | 'assumed';
+  rehabYearSource: 'recorded' | 'inferred' | 'undetected' | 'assumed';
 }
 
 export function zoneViews(state: AppState): ZoneView[] {
   const byId = new Map(state.zoneFeatures.map((f) => [f.zoneId, f]));
   const inferred = state.meta?.rehabYearInferred ?? {};
-  return ZONES.map((config) => buildZoneView(config, byId.get(config.id), inferred[config.id]));
+  return ZONES.map((config) =>
+    buildZoneView(config, byId.get(config.id), inferred[config.id] ?? null, inferred),
+  );
 }
 
 function buildZoneView(
   config: ZoneConfig,
   feature: ZoneFeatureInfo | undefined,
-  inferredYear: number | undefined,
+  inferredYear: number | null,
+  inferredLookup: Record<string, number | null> = {},
 ): ZoneView {
   const present = Boolean(feature);
   const drawn = config.available && present;
   const recorded = feature?.rehabYear ?? config.rehabYear;
-  const inferred = inferredYear ?? null;
+  const inferred = inferredYear;
 
   // A documented year always wins; otherwise use the engine's inference, and
   // fall back to the assumed mining start only when neither exists.
   const used = recorded ?? inferred ?? (config.type === 'mined' ? MINING_START_YEAR : null);
+
+  // "undetected" is distinct from "assumed": the engine looked and found no
+  // sustained recovery, which is a result, not a missing value.
+  const engineLooked = Object.prototype.hasOwnProperty.call(
+    inferredLookup,
+    config.id,
+  );
   const source: ZoneView['rehabYearSource'] =
     recorded !== null && recorded !== undefined
       ? 'recorded'
       : inferred !== null
         ? 'inferred'
-        : 'assumed';
+        : engineLooked
+          ? 'undetected'
+          : 'assumed';
 
   return {
     id: config.id,
@@ -237,6 +249,49 @@ export function recoverySeries(state: AppState): RecoveryPoint[] {
     }
   }
   return points.sort((a, b) => a.zoneId.localeCompare(b.zoneId) || a.year - b.year);
+}
+
+/**
+ * Fig. 3: each mined zone against its own pre-mining mean.
+ *
+ * The reference forests are closed-canopy and the dune blocks never were, so
+ * the forest ratio cannot reach 1.0 however well rehabilitation goes. This
+ * denominator is the zone itself before it was mined.
+ */
+export function baselineSeries(state: AppState): RecoveryPoint[] {
+  const means = state.meta?.baseline?.means ?? {};
+  const index = state.index;
+  const rows = chartableRows(state);
+
+  const points: RecoveryPoint[] = [];
+  for (const zone of minedZones(state)) {
+    const denominator = means[zone.id]?.[index];
+    if (!denominator || denominator <= 0) continue;
+    for (const row of rows.filter((r) => r.zoneId === zone.id)) {
+      points.push({
+        zoneId: zone.id,
+        zoneName: zone.name,
+        color: zone.color,
+        year: row.year,
+        ratio: row.mean === null ? null : row.mean / denominator,
+        lowQuality: isLowQuality(row),
+      });
+    }
+  }
+  return points.sort((a, b) => a.zoneId.localeCompare(b.zoneId) || a.year - b.year);
+}
+
+/** Both ratios for one zone in one year, for the comparison table. */
+export function ratiosForYear(
+  state: AppState,
+  zoneId: string,
+  year: number,
+): { reference: number | null; baseline: number | null } {
+  const reference =
+    recoverySeries(state).find((p) => p.zoneId === zoneId && p.year === year)?.ratio ?? null;
+  const baseline =
+    baselineSeries(state).find((p) => p.zoneId === zoneId && p.year === year)?.ratio ?? null;
+  return { reference, baseline };
 }
 
 /** Sen's slope per mined zone since its rehabilitation year. */

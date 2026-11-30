@@ -8,6 +8,16 @@
   box-sizing: border-box;
 }
 
+/*
+ * The hidden attribute only sets display:none in the UA sheet, so any author
+ * rule with a display value silently defeats it. Several components here are
+ * inline-flex or flex and are toggled with .hidden, so make the attribute win
+ * everywhere rather than guarding each class.
+ */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;

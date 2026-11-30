@@ -37,6 +37,9 @@ HARMONISE = True                           # Roy et al. (2016) TM/ETM+ -> OLI co
 EDGE_BUFFER_M = -30                        # shrink zones by one pixel to avoid mixed edge pixels
 CRS = "EPSG:32637"                         # Landsat grid (UTM 37N, negative northings)
 LOW_QUALITY = 0.7                          # valid-pixel fraction below which a year is flagged
+REHAB_RISE = 0.1                           # NDVI a zone must gain above its minimum to count
+REHAB_SUSTAIN = 2                          # ...and hold for this many consecutive years
+BASELINE_YEARS = (2000, 2012)              # pre-mining reference window for the baseline ratio
 PALETTE = ["8C510A", "D8B365", "F6E8C3", "C7E9C0", "74C476", "238B45", "00441B"]
 VIS = {"NDVI": {"min": -0.1, "max": 0.9, "palette": PALETTE},
        "SAVI": {"min": -0.1, "max": 1.0, "palette": PALETTE}}
@@ -275,6 +278,86 @@ def write_vector_layer(index, year):
             "sizeKb": round(size_kb, 1)}
 
 
+def good_series(rows, zone_id, index):
+    """Year/value pairs for one zone and index, good-quality observations only."""
+    return sorted(
+        (r["year"], r["mean"]) for r in rows
+        if r["zoneId"] == zone_id and r["index"] == index and r["mean"] is not None
+        and r["totalPixels"] > 0 and r["validPixels"] >= LOW_QUALITY * r["totalPixels"]
+    )
+
+
+def detect_rehab_year(rows, zone_id):
+    """First year after the NDVI minimum from which recovery is sustained.
+
+    The zone must gain at least REHAB_RISE above its own minimum and hold that
+    for REHAB_SUSTAIN consecutive years, both of good quality. Requiring the
+    gain to persist stops a single wet season, or a cloud artefact, from being
+    read as the start of rehabilitation.
+
+    Returns None when no such year exists, which is the honest answer for a
+    zone still being stripped or only just past its trough.
+    """
+    series = good_series(rows, zone_id, "NDVI")
+    if len(series) < REHAB_SUSTAIN + 1:
+        return None
+
+    by_year = dict(series)
+    min_year, min_value = min(series, key=lambda t: t[1])
+    threshold = min_value + REHAB_RISE
+
+    for year in range(min_year + 1, max(by_year) + 1):
+        window = [year + k for k in range(REHAB_SUSTAIN)]
+        values = [by_year.get(y) for y in window]
+        if all(v is not None and v >= threshold for v in values):
+            return year
+    return None
+
+
+def baseline_means(rows, zone_ids):
+    """Each zone's own pre-mining mean, per index, over good-quality years.
+
+    The reference forests are closed-canopy and the dune blocks never were, so a
+    ratio against the forests understates recovery. This gives the alternative
+    denominator: what the zone itself looked like before it was mined.
+    """
+    lo, hi = BASELINE_YEARS
+    out = {}
+    for zid in zone_ids:
+        per_index = {}
+        for index in ("NDVI", "SAVI"):
+            values = [v for y, v in good_series(rows, zid, index) if lo <= y <= hi]
+            if values:
+                per_index[index] = round(sum(values) / len(values), 6)
+        if per_index:
+            out[zid] = per_index
+    return out
+
+
+def existing_layers():
+    """Every index-year already on disk, so an incremental run does not drop the rest.
+
+    meta.vectors.available is the front end's manifest: a year missing from it is
+    never requested. Rebuilding it from only the layers this run wrote would hide
+    every other year after an incremental refresh.
+    """
+    found = {}
+    base = os.path.join(OUT, VECTOR_DIR)
+    if not os.path.isdir(base):
+        return found
+    for index in sorted(os.listdir(base)):
+        folder = os.path.join(base, index)
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            if not name.endswith(".geojson"):
+                continue
+            year = name[:-len(".geojson")]
+            if year.isdigit():
+                found[f"{index}:{int(year)}"] = os.path.getsize(os.path.join(folder, name))
+    return found
+
+
 def main(mode):
     today = datetime.date.today()
     end_year = today.year if today.month > SEASON[1] else today.year - 1   # completed seasons only
@@ -310,14 +393,10 @@ def main(mode):
     for v in scenes.values():
         v.sort(key=lambda s: s["date"])
 
-    # ---- rehabilitation start inferred from imagery: year after each mined zone's NDVI minimum ----
-    inferred = {}
-    for zid in sorted({r["zoneId"] for r in rows if r["zoneType"] == "mined"}):
-        series = [(r["year"], r["mean"]) for r in rows
-                  if r["zoneId"] == zid and r["index"] == "NDVI" and r["mean"] is not None
-                  and r["totalPixels"] > 0 and r["validPixels"] >= LOW_QUALITY * r["totalPixels"]]
-        if series:
-            inferred[zid] = min(series, key=lambda t: t[1])[0] + 1
+    # ---- rehabilitation start inferred from the imagery ----
+    mined_ids = sorted({r["zoneId"] for r in rows if r["zoneType"] == "mined"})
+    inferred = {zid: detect_rehab_year(rows, zid) for zid in mined_ids}
+    baseline = baseline_means(rows, mined_ids)
 
     # ---- vector index layers ----
     vector_years = years if mode == "full" else [end_year]
@@ -352,7 +431,7 @@ def main(mode):
             "classes": classes,
             "analysisScaleM": ANALYSIS_SCALE,
             "contextScaleM": CONTEXT_SCALE,
-            "available": sorted({f'{l["index"]}:{l["year"]}' for l in layers}),
+            "available": sorted(existing_layers()),
             "layers": {f'{l["index"]}:{l["year"]}': {k: l[k] for k in
                        ("polygons", "contextScaleM", "detailScaleM", "sizeKb")}
                        for l in layers},
@@ -362,6 +441,17 @@ def main(mode):
                      f"surrounding study area at {CONTEXT_SCALE} m for file size."),
         },
         "rehabYearInferred": inferred,
+        "rehabRule": (f"First year after a zone's NDVI minimum whose value stays at least "
+                      f"{REHAB_RISE} above that minimum for {REHAB_SUSTAIN} consecutive "
+                      "good-quality years; null when no such year exists yet"),
+        "baseline": {
+            "years": list(BASELINE_YEARS),
+            "note": ("Each mined zone's own pre-mining mean over good-quality years in this "
+                     "window. The dune blocks were never closed-canopy forest, so a ratio "
+                     "against the reference forests understates recovery; the baseline ratio "
+                     "measures a zone against what it was before it was mined."),
+            "means": baseline,
+        },
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     }
 

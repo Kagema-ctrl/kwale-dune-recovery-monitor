@@ -53,9 +53,18 @@ def main(index="NDVI", out="docs/figures/ndvi_by_zone.png"):
         xs = [y for y in years if series.get(y) and series[y]["mean"] is not None]
         ys = [series[y]["mean"] for y in xs]
         ref = _is_ref(rows, zid)
+        color = ZONE_COLOR.get(zid, "#5F5F5A")
+        # Okabe-Ito yellow is invisible as a thin line on white: give light
+        # colours a dark halo rather than swapping the colour-blind-safe palette.
+        if _is_light(color):
+            ax.plot(xs, ys, linewidth=(2.0 if ref else 1.6) + 1.6, color="#1A1A1A",
+                    linestyle="-" if ref else "--", zorder=(3 if ref else 2) - 0.5,
+                    solid_capstyle="round")
         ax.plot(xs, ys, marker="o", markersize=3.2, linewidth=2.0 if ref else 1.6,
-                linestyle="-" if ref else "--" if not ref else "-",
-                color=ZONE_COLOR.get(zid, "#5F5F5A"),
+                linestyle="-" if ref else "--",
+                color=color,
+                markeredgecolor="#1A1A1A" if _is_light(color) else color,
+                markeredgewidth=0.6,
                 label=f"{ZONE_LABEL.get(zid, zid)}{' (reference)' if ref else ''}",
                 zorder=3 if ref else 2)
 
@@ -68,7 +77,10 @@ def main(index="NDVI", out="docs/figures/ndvi_by_zone.png"):
                        s=58, facecolors="none", edgecolors="#8A5A00",
                        linewidths=1.0, zorder=4)
 
+    # A zone with no detected recovery has no line to draw.
     for zid, year in (meta.get("rehabYearInferred") or {}).items():
+        if year is None:
+            continue
         ax.axvline(year, color=ZONE_COLOR.get(zid, "#5F5F5A"), alpha=0.25,
                    linewidth=1.0, linestyle=":", zorder=1)
 
@@ -90,6 +102,15 @@ def main(index="NDVI", out="docs/figures/ndvi_by_zone.png"):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, bbox_inches="tight")
     print(f"wrote {out}")
+
+
+def _is_light(hex_color, threshold=0.55):
+    """WCAG relative luminance, matching src/utils/color.ts."""
+    v = hex_color.lstrip("#")
+    def ch(pair):
+        c = int(pair, 16) / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(v[0:2]) + 0.7152 * ch(v[2:4]) + 0.0722 * ch(v[4:6]) > threshold
 
 
 def _is_ref(rows, zid):

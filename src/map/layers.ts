@@ -109,6 +109,11 @@ export function createTsfLayer(bundle: GeoBundle): L.GeoJSON | null {
  * meet seamlessly and the layer reads as a raster. `interactive: false` is the
  * point: clicks pass straight through to the zone polygons underneath, so the
  * zone info card keeps working over the shading.
+ *
+ * Rendered to canvas, not SVG. A layer runs to several thousand polygons, and
+ * that many SVG paths locks the main thread long enough that the whole map
+ * appears blank while the browser builds them. Canvas draws them in one pass,
+ * and nothing is lost because the layer is non-interactive by design.
  */
 export function createSurfaceLayer(
   geojson: unknown,
@@ -116,6 +121,7 @@ export function createSurfaceLayer(
   opacity: number,
 ): L.GeoJSON {
   const colorByClass = new Map(classes.map((c) => [c.c, c.color]));
+  const renderer = L.canvas({ pane: 'surfacePane', padding: 0.5 });
 
   return L.geoJSON(geojson as GeoJsonObject, {
     pane: 'surfacePane',
@@ -123,6 +129,7 @@ export function createSurfaceLayer(
     style: (feature) => {
       const cls = Number(feature?.properties?.c ?? 0);
       return {
+        renderer,
         color: colorByClass.get(cls) ?? '#F6E8C3',
         fillColor: colorByClass.get(cls) ?? '#F6E8C3',
         fillOpacity: opacity,

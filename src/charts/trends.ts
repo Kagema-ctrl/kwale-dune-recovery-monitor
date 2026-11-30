@@ -11,6 +11,7 @@ import * as Plot from '@observablehq/plot';
 import { INDEX_DOMAIN } from '../config/palette';
 import type { IndexName } from '../services/IndexService';
 import type { ReferenceBandPoint, SeriesPoint } from '../state/selectors';
+import { needsDarkOutline } from '../utils/color';
 import { formatIndex } from '../utils/format';
 
 export interface TrendsChartInput {
@@ -66,6 +67,21 @@ export function trendsChart(input: TrendsChartInput): (SVGSVGElement | HTMLEleme
         })
       : null,
 
+    // Light zone colours (Okabe-Ito yellow) vanish as a thin line on paper, so
+    // they get a dark halo drawn underneath rather than a different colour:
+    // the palette has to stay colour-blind safe and match the printed figures.
+    Plot.line(
+      minedPoints.filter((p) => needsDarkOutline(p.color)),
+      {
+        x: 'year',
+        y: 'mean',
+        z: 'zoneId',
+        stroke: '#1A1A1A',
+        strokeWidth: 3.4,
+        strokeOpacity: (d: SeriesPoint) => emphasis(d.zoneId),
+      },
+    ),
+
     // Mined zones.
     Plot.line(minedPoints, {
       x: 'year',
@@ -79,6 +95,8 @@ export function trendsChart(input: TrendsChartInput): (SVGSVGElement | HTMLEleme
       x: 'year',
       y: 'mean',
       fill: 'color',
+      stroke: (d: SeriesPoint) => (needsDarkOutline(d.color) ? '#1A1A1A' : 'none'),
+      strokeWidth: 0.8,
       r: 2.6,
       fillOpacity: (d: SeriesPoint) => emphasis(d.zoneId),
       title: (d: SeriesPoint) =>

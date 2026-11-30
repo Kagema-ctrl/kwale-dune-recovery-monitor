@@ -3,6 +3,8 @@
  * place, so Leaflet and Observable Plot keep their nodes.
  */
 
+import { outlineFor } from '../utils/color';
+
 type Attrs = Record<string, string | number | boolean | null | undefined>;
 type Child = Node | string | null | undefined | false;
 
@@ -55,5 +57,10 @@ export function replace(node: Node, children: Child[]): void {
 
 /** A colour swatch, used in the zone list and the tables. */
 export function swatch(color: string, className = 'swatch-inline'): HTMLElement {
-  return el('span', { class: className, style: `background:${color}`, 'aria-hidden': 'true' });
+  // Light colours (Okabe-Ito yellow) need a solid dark edge to be visible.
+  return el('span', {
+    class: className,
+    style: `background:${color};border-color:${outlineFor(color)}`,
+    'aria-hidden': 'true',
+  });
 }

@@ -55,6 +55,9 @@
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* Explicit row sizing: the only child is an absolutely positioned canvas, so
+     a content-sized row would collapse to zero and Leaflet would load nothing. */
+  grid-auto-rows: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -68,6 +71,7 @@
   position: relative;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   background: var(--paper);
 }
 

@@ -105,6 +105,7 @@ function rehabLabel(zone: ZoneView): string {
   if (zone.rehabYearSource === 'inferred' && zone.rehabYearInferred !== null) {
     return `rehab ≈ ${formatYear(zone.rehabYearInferred)} (inferred)`;
   }
+  if (zone.rehabYearSource === 'undetected') return 'rehab: not yet detected';
   return `rehab ${MISSING}`;
 }
 
@@ -112,7 +113,12 @@ function rehabTitle(zone: ZoneView): string {
   if (zone.type === 'reference') return 'Natural reference forest: never mined or rehabilitated';
   if (zone.rehabYearSource === 'recorded') return 'Rehabilitation year recorded in zones.geojson';
   if (zone.rehabYearSource === 'inferred') {
-    return 'Inferred from the imagery: the year after this zone’s NDVI minimum, not a record';
+    return 'Inferred from the imagery: the first year after this zone’s NDVI minimum from '
+      + 'which it stayed at least 0.1 above that minimum for two years. Not a record.';
+  }
+  if (zone.rehabYearSource === 'undetected') {
+    return 'The engine found no sustained recovery yet: this zone has not held 0.1 above its '
+      + 'NDVI minimum for two consecutive years.';
   }
   return 'No rehabilitation year recorded or inferred';
 }
@@ -129,6 +135,8 @@ function ariaLabel(zone: ZoneView): string {
       parts.push(`rehabilitated ${zone.rehabYear}`);
     } else if (zone.rehabYearSource === 'inferred' && zone.rehabYearInferred !== null) {
       parts.push(`rehabilitation inferred around ${zone.rehabYearInferred}`);
+    } else if (zone.rehabYearSource === 'undetected') {
+      parts.push('rehabilitation not yet detected');
     } else {
       parts.push('rehabilitation year not recorded');
     }

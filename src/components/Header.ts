@@ -37,18 +37,28 @@ export function Header(controller: AppController): HTMLElement {
   });
   badge.hidden = !state.isSample;
 
+  const subtitle = el('p', { class: 'header-subtitle' });
+
+  const setSubtitle = () => {
+    const years = controller.state.years;
+    const first = years[0] ?? YEAR_START;
+    const last = years[years.length - 1] ?? YEAR_END;
+    subtitle.textContent =
+      `NDVI / SAVI from Landsat, ${first}–${last} · dry season (${seasonWindowLabel()})`;
+  };
+  setSubtitle();
+
   const header = el('header', { class: 'app-header' }, [
     el('div', { class: 'header-inner' }, [
       el('div', {}, [
         el('h1', { class: 'header-title', text: 'Kwale Dune Recovery Monitor' }),
-        el('p', {
-          class: 'header-subtitle',
-          text: `NDVI / SAVI from Landsat, ${YEAR_START}–${YEAR_END} · dry season (${seasonWindowLabel()})`,
-        }),
+        subtitle,
       ]),
       el('div', { class: 'header-meta' }, [badge, sourceTag, updated, methodsButton]),
     ]),
   ]);
+
+  controller.store.watch((s) => s.years, setSubtitle);
 
   controller.store.watch(
     (s) => s.methodsOpen,

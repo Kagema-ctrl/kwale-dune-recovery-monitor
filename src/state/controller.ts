@@ -8,6 +8,7 @@
 
 import { loadGeoBundle, zoneInfoFromCollection, type GeoBundle } from '../services/geoData';
 import { IndexServiceError, type IndexName, type IndexService } from '../services/IndexService';
+import { drawnZoneIds, isLowQuality } from './selectors';
 import { createStore, type Store } from './store';
 import {
   idleSurface,
@@ -121,6 +122,33 @@ export class AppController {
     this.patch({ years: sorted, year, compareYear });
   }
 
+  /**
+   * Open on the newest year worth looking at.
+   *
+   * The latest season can be thin, and landing on a year the UI immediately
+   * flags as low quality makes a poor first impression of good data. Only
+   * applies before the user has chosen a year themselves.
+   */
+  private applyDefaultYear(): void {
+    if (this.yearTouched) return;
+    const state = this.state;
+    const ids = new Set(drawnZoneIds(state));
+    if (ids.size === 0) return;
+
+    for (const year of [...state.years].sort((a, b) => b - a)) {
+      const rows = state.seriesRows.filter((r) => r.year === year && ids.has(r.zoneId));
+      if (rows.length === 0) continue;
+      if (rows.some((row) => isLowQuality(row))) continue;
+      if (year !== state.year) {
+        this.patch({ year });
+        void this.loadStats();
+        void this.loadSurface();
+        void this.loadScenes(year);
+      }
+      return;
+    }
+  }
+
   private yearRange(): [number, number] {
     const years = this.state.years;
     return [years[0], years[years.length - 1]];
@@ -168,6 +196,7 @@ export class AppController {
       const { rows } = await this.service.getSeries(index);
       if (token !== this.seriesToken) return;
       this.patch({ seriesRows: rows, seriesStatus: 'ready' });
+      this.applyDefaultYear();
     } catch (err) {
       if (token !== this.seriesToken) return;
       this.patch({ seriesRows: [], seriesStatus: 'error', seriesError: messageFor(err) });

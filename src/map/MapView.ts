@@ -58,6 +58,8 @@ export class MapView {
 
   private readonly onZoneClick?: (zoneId: string) => void;
   private readonly labelEl: HTMLElement | null = null;
+  /** A fit requested before the container had a usable size. */
+  private pendingFit: { kind: 'study' } | { kind: 'zone'; zoneId: string } | null = null;
 
   constructor(options: MapViewOptions) {
     this.onZoneClick = options.onZoneClick;
@@ -108,6 +110,36 @@ export class MapView {
   }
 
   /** Draw the boundary layers. Safe to call again when zones change. */
+  /**
+   * Leaflet cannot fit bounds in a container with no layout size: getBoundsZoom
+   * returns a nonsense zoom, the view ends up invalid, and the map then draws
+   * neither tiles nor vectors. Defer the fit until invalidate() reports a real
+   * size instead of poisoning the view.
+   */
+  private hasSize(): boolean {
+    const size = this.map.getSize();
+    return size.x > 0 && size.y > 0;
+  }
+
+  private applyFit(fit: { kind: 'study' } | { kind: 'zone'; zoneId: string }): void {
+    if (!this.hasSize()) {
+      this.pendingFit = fit;
+      return;
+    }
+    this.pendingFit = null;
+
+    if (fit.kind === 'study') {
+      if (this.studyBounds?.isValid()) {
+        this.map.fitBounds(this.studyBounds, { padding: [16, 16] });
+      }
+      return;
+    }
+    const bounds = this.zoneBounds.get(fit.zoneId);
+    if (bounds?.isValid()) {
+      this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
+    }
+  }
+
   setGeo(bundle: GeoBundle, zoneViews: ZoneView[]): void {
     for (const layer of this.staticLayers) this.map.removeLayer(layer);
     for (const layer of this.zoneLayers.values()) this.map.removeLayer(layer);
@@ -132,9 +164,7 @@ export class MapView {
     }
 
     this.studyBounds = studyArea.getBounds();
-    if (this.studyBounds.isValid()) {
-      this.map.fitBounds(this.studyBounds, { padding: [16, 16] });
-    }
+    this.applyFit({ kind: 'study' });
 
     // Pending zones are never drawn.
     const drawn = new Map(zoneViews.filter((z) => z.drawn).map((z) => [z.id, z]));
@@ -171,16 +201,11 @@ export class MapView {
   }
 
   fitZone(zoneId: string): void {
-    const bounds = this.zoneBounds.get(zoneId);
-    if (bounds?.isValid()) {
-      this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
-    }
+    this.applyFit({ kind: 'zone', zoneId });
   }
 
   fitStudyArea(): void {
-    if (this.studyBounds?.isValid()) {
-      this.map.fitBounds(this.studyBounds, { padding: [16, 16] });
-    }
+    this.applyFit({ kind: 'study' });
   }
 
   /** Add, replace or remove the index raster according to the tile state. */
@@ -244,6 +269,10 @@ export class MapView {
   /** Call whenever the frame changes size: panels opening, compare toggling. */
   invalidate(): void {
     this.map.invalidateSize({ animate: false });
+    // The first real layout is also the first chance to honour a deferred fit.
+    if (this.pendingFit && this.hasSize()) {
+      this.applyFit(this.pendingFit);
+    }
   }
 
   destroy(): void {

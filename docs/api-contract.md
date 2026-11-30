@@ -194,7 +194,13 @@ Everything in the HTTP `GET /api/meta` response, plus the fields the engine adds
   "collection": ["LANDSAT/LT05/C02/T1_L2", "…"],
   "palette": ["#8C510A", "…", "#00441B"],
   "domain": { "NDVI": [-0.1, 0.9], "SAVI": [-0.1, 1.0] },
-  "rehabYearInferred": { "central_dune": 2021, "…": 0 },
+  "rehabYearInferred": { "central_dune": 2021, "bumamani": null },  // null = not yet detected
+  "rehabRule": "First year after a zone's NDVI minimum whose value stays at least 0.1 above that minimum for 2 consecutive good-quality years; null when no such year exists yet",
+  "baseline": {
+    "years": [2000, 2012],
+    "note": "Each mined zone's own pre-mining mean…",
+    "means": { "central_dune": { "NDVI": 0.5912, "SAVI": 0.3301 } }
+  },
   "vectors": { "…": "see below" },
   "generatedAt": "2026-11-30T08:46:00+00:00"
 }
@@ -203,9 +209,14 @@ Everything in the HTTP `GET /api/meta` response, plus the fields the engine adds
 `years` is authoritative: the engine decides which seasons are complete, and the UI
 adopts that range, so a newly processed year appears with no code change.
 
-`rehabYearInferred` is the year after each mined zone's NDVI minimum. It is an
-inference, not a record, and the UI labels it as one. A `rehab_year` in
-`zones.geojson` always takes precedence.
+`rehabYearInferred` is an inference, not a record, and the UI labels it as one. A
+`rehab_year` in `zones.geojson` always takes precedence. A `null` value means the
+engine looked and found no sustained recovery, which the UI shows as "not yet
+detected"; a zone absent from the object was never assessed.
+
+`baseline.means` is the denominator of the second recovery measure: the zone's own
+mean over good-quality years inside `baseline.years`, per index. It exists because the
+dune blocks were never closed-canopy forest, so the forest ratio understates recovery.
 
 ### `data/stats.json`
 

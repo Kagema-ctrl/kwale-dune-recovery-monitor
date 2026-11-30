@@ -6,6 +6,7 @@
  */
 
 import * as Plot from '@observablehq/plot';
+import { needsDarkOutline } from '../utils/color';
 import type { RecoveryPoint } from '../state/selectors';
 import { formatRatio } from '../utils/format';
 
@@ -14,10 +15,21 @@ export interface RecoveryChartInput {
   selectedYear: number;
   selectedZoneId: string | null;
   width: number;
+  /** Y-axis label; the baseline figure uses a different denominator. */
+  yLabel?: string;
+  /** Label on the dashed 1.0 rule. */
+  referenceLabel?: string;
 }
 
 export function recoveryChart(input: RecoveryChartInput): SVGSVGElement | HTMLElement {
-  const { points, selectedYear, selectedZoneId, width } = input;
+  const {
+    points,
+    selectedYear,
+    selectedZoneId,
+    width,
+    yLabel = 'Recovery ratio (zone ÷ reference)',
+    referenceLabel = 'reference level',
+  } = input;
   const emphasis = (zoneId: string) =>
     selectedZoneId === null || selectedZoneId === zoneId ? 1 : 0.28;
 
@@ -39,7 +51,7 @@ export function recoveryChart(input: RecoveryChartInput): SVGSVGElement | HTMLEl
     },
     x: { label: 'Year', tickFormat: (d: number) => String(d), labelAnchor: 'right', labelOffset: 28 },
     y: {
-      label: 'Recovery ratio (zone ÷ reference)',
+      label: yLabel,
       domain: [0, upper],
       labelAnchor: 'top',
       tickFormat: (d: number) => formatRatio(d),
@@ -54,12 +66,24 @@ export function recoveryChart(input: RecoveryChartInput): SVGSVGElement | HTMLEl
         frameAnchor: 'right',
         dy: -8,
         dx: -2,
-        text: () => 'reference level',
+        text: () => referenceLabel,
         fill: '#5F5F5A',
         fontSize: 10,
         textAnchor: 'end',
       }),
 
+      // Dark halo under light colours; see the note in trends.ts.
+      Plot.line(
+        points.filter((p) => needsDarkOutline(p.color)),
+        {
+          x: 'year',
+          y: 'ratio',
+          z: 'zoneId',
+          stroke: '#1A1A1A',
+          strokeWidth: 3.4,
+          strokeOpacity: (d: RecoveryPoint) => emphasis(d.zoneId),
+        },
+      ),
       Plot.line(points, {
         x: 'year',
         y: 'ratio',
@@ -72,6 +96,8 @@ export function recoveryChart(input: RecoveryChartInput): SVGSVGElement | HTMLEl
         x: 'year',
         y: 'ratio',
         fill: 'color',
+        stroke: (d: RecoveryPoint) => (needsDarkOutline(d.color) ? '#1A1A1A' : 'none'),
+        strokeWidth: 0.8,
         r: 2.6,
         fillOpacity: (d: RecoveryPoint) => emphasis(d.zoneId),
         title: (d: RecoveryPoint) =>

@@ -214,17 +214,43 @@ because every figure depends on it.
 | Reduction | mean, standard deviation and valid-pixel count at 30 m, EPSG:32637 |
 | Indices | NDVI = (NIR − Red)/(NIR + Red); SAVI = 1.5·(NIR − Red)/(NIR + Red + 0.5) |
 | Quality flag | a zone-year with < 70 % valid pixels is flagged, shown and never dropped |
-| Recovery ratio | zone mean ÷ mean of the reference forests, same year |
+| Forest ratio | zone mean ÷ mean of the reference forests, same year |
+| Baseline ratio | zone mean ÷ that zone's own pre-mining mean (good-quality years 2000–2012, `BASELINE_YEARS`) |
 | Trend | Sen's slope from each zone's rehabilitation year onwards |
+
+### Two recovery measures
+
+The reference forests are gazetted closed-canopy forest; the dune blocks never were.
+Over 2000–2012 the blocks averaged NDVI 0.44–0.59 against the forests' 0.75, so a
+forest ratio of 1.0 is not an attainable target and that measure alone understates
+rehabilitation. The app therefore shows both:
+
+- **Fig. 2, forest ratio** — zone ÷ reference forests, the same year. The strict
+  measure: how close is this land to natural forest?
+- **Fig. 3, baseline ratio** — zone ÷ its own pre-mining mean. The fair measure:
+  has this land returned to what it was before it was mined?
+
+The pre-mining window is `BASELINE_YEARS` in `engine/update_indices.py`, published as
+`meta.baseline.years` and shown in the Methods drawer. Only good-quality years inside
+it contribute.
 
 ### Rehabilitation years
 
-`zones.geojson` records no `rehab_year`, so the engine infers one as **the year after
-each mined zone's NDVI minimum** and publishes it as `meta.rehabYearInferred`. The UI
-labels these "rehab ≈ YEAR (inferred)" and the slope table marks them `≈`, so an
-inference is never mistaken for a record. See the findings below: only Central Dune's
-inferred year is currently trustworthy. Documented dates from Base Titanium would
-replace the inference — put them in `rehab_year` and they take precedence automatically.
+`zones.geojson` records no `rehab_year`, so the engine infers one and publishes it as
+`meta.rehabYearInferred`:
+
+> the first year after a zone's NDVI minimum whose value stays at least
+> `REHAB_RISE` (0.1) above that minimum for `REHAB_SUSTAIN` (2) consecutive
+> good-quality years.
+
+Requiring the gain to persist stops a single wet season, or a cloud artefact, from
+being read as the start of rehabilitation. A zone with no such year gets `null` and is
+shown as **"rehab: not yet detected"** — the honest answer for a block still being
+stripped or only just past its trough, rather than a fabricated date.
+
+The UI labels an inference "rehab ≈ YEAR (inferred)" and the slope table marks it `≈`,
+so it can never be mistaken for a record. Documented dates from Base Titanium take
+precedence automatically: put them in `rehab_year`.
 
 ---
 
@@ -260,7 +286,8 @@ Boundary provenance is listed in the app's Methods drawer. The mining lease is
 ## Known limitations
 
 - No Cloud Storage, so no raster tiles and no Earth Engine table assets (see above).
-- `rehab_year` is undocumented for every zone; the inference is provisional.
+- `rehab_year` is undocumented for every zone; the inference is provisional, and
+  zones still being mined report "not yet detected" rather than a date.
 - The SAVI display domain (−0.1 to 1.0) is wider than the observed range
   (0.11 to 0.55), so SAVI uses only the lower half of the colour ramp.
 - 2000, 2008 and 2012 rest on a single usable scene each.
