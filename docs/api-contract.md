@@ -1,5 +1,13 @@
 # API contract — Kwale Dune Recovery Monitor
 
+> **Status.** The deployed site does **not** use this HTTP API. It reads static JSON
+> committed by the Earth Engine workflow; that file contract is documented in
+> [§ Static file contract](#static-file-contract) at the end of this document and is
+> what `StaticIndexService` implements. The HTTP contract below remains the
+> specification for a future backend, and `ApiIndexService` plus `MockIndexService`
+> still implement it exactly, so a server can be dropped in by setting
+> `VITE_DATA_SOURCE=api`.
+
 Version 0.1 (draft, 2026-11-17)
 
 The analysis engine is Google Earth Engine. The front end **never** calls Earth
@@ -160,3 +168,97 @@ Client behaviour (`ApiIndexService`): 30 s timeout, one retry on network error
 - `palette` and `domain` must stay identical to `src/config/palette.ts` so that
   the raster tiles and the front-end legend describe the same thing.
 - Statistics are expected at Landsat native 30 m resolution.
+
+
+---
+
+## Static file contract
+
+What the deployed site actually reads. `engine/update_indices.py` writes these into
+`public/data/` and the workflow commits them; the front end fetches them as plain
+static assets, relative to the Vite base URL.
+
+### `data/meta.json`
+
+Everything in the HTTP `GET /api/meta` response, plus the fields the engine adds:
+
+```jsonc
+{
+  "years": [2000, "…", 2026],          // authoritative: the UI's year range follows this
+  "season": { "startMonth": 1, "endMonth": 3 },
+  "cloudRule": "Scenes < 60% cloud; QA_PIXEL cloud, cloud shadow, dilated cloud and cirrus masked; saturated pixels removed",
+  "composite": "median of per-scene indices",
+  "harmonisedToOLI": true,             // Roy et al. (2016) TM/ETM+ -> OLI
+  "edgeBufferM": -30,                  // inward buffer applied to every zone
+  "lowQualityThreshold": 0.7,
+  "collection": ["LANDSAT/LT05/C02/T1_L2", "…"],
+  "palette": ["#8C510A", "…", "#00441B"],
+  "domain": { "NDVI": [-0.1, 0.9], "SAVI": [-0.1, 1.0] },
+  "rehabYearInferred": { "central_dune": 2021, "…": 0 },
+  "vectors": { "…": "see below" },
+  "generatedAt": "2026-11-30T08:46:00+00:00"
+}
+```
+
+`years` is authoritative: the engine decides which seasons are complete, and the UI
+adopts that range, so a newly processed year appears with no code change.
+
+`rehabYearInferred` is the year after each mined zone's NDVI minimum. It is an
+inference, not a record, and the UI labels it as one. A `rehab_year` in
+`zones.geojson` always takes precedence.
+
+### `data/stats.json`
+
+```jsonc
+{ "rows": [ {
+  "zoneId": "central_dune",
+  "zoneType": "mined",                 // extra vs the HTTP contract
+  "year": 2026,
+  "index": "NDVI",
+  "mean": 0.4822, "sd": 0.1103,        // null together when validPixels is 0
+  "validPixels": 1700, "totalPixels": 1910,
+  "nScenes": 8                         // extra vs the HTTP contract
+} ] }
+```
+
+One row per zone × year × index, for every zone in `zones.geojson`. Water is already
+excluded, and the counts are taken after the −30 m zone buffer.
+
+### `data/scenes.json`
+
+Keyed by year as a string, rather than one request per year:
+
+```jsonc
+{ "2026": [ { "id": "LC09_…", "date": "2026-01-18", "cloudPct": 7.4, "sensor": "LANDSAT_9" } ] }
+```
+
+### `data/index_vectors/<INDEX>/<year>.geojson`
+
+The classified vector index layer that replaces raster tiles, described by
+`meta.vectors`:
+
+```jsonc
+{
+  "urlTemplate": "data/index_vectors/{index}/{year}.geojson",
+  "classes": { "NDVI": [ { "c": 0, "min": -0.1, "max": 0.0429, "color": "#8C510A" } ] },
+  "analysisScaleM": 30,
+  "contextScaleM": 60,
+  "minPolygonPixels": 2,
+  "available": ["NDVI:2026", "SAVI:2026"],   // what the last run wrote
+  "layers": { "NDVI:2026": { "polygons": 2568, "contextScaleM": 60, "detailScaleM": 30, "sizeKb": 1024.0 } },
+  "note": "Classified vector polygons, not raster tiles…"
+}
+```
+
+Each file is a `FeatureCollection` whose features carry two properties: `c`, the
+palette class index into `meta.vectors.classes[index]`, and `r`, the scale in metres
+the polygon was cut at (30 inside the zones, 60 or 90 elsewhere).
+
+Consumer rules, all implemented by `StaticIndexService`:
+
+- A year absent from `available` is **not** requested.
+- A 404, an empty `features` array, or a network failure means "no index layer for
+  this year", which the map reports as a notice — never an error banner. An
+  `incremental` run writes only the newest season, so older years legitimately
+  have none.
+- The layer must be drawn non-interactively, so clicks reach the zone polygons.

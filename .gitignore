@@ -7,3 +7,4 @@ dist
 dev.log
 npm-install.log
 engine_run.log
+ci_watch.log

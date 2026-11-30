@@ -1,252 +1,267 @@
 # Kwale Dune Recovery Monitor
 
-Front end for an MSc study of vegetation recovery at the Base Titanium mineral
-sands mine in Kwale, Kenya. It compares NDVI and SAVI over time between mined /
-rehabilitated dune zones and natural reference forests.
+Vegetation recovery at the Base Titanium mineral sands mine, Kwale, Kenya: dry-season
+NDVI and SAVI from Landsat, compared between mined/rehabilitated dune blocks and
+natural reference forests, 2000 onwards.
 
-The analysis engine is **Google Earth Engine**, behind a small backend API. This
-front end never talks to Earth Engine directly: it only calls our API. The
-backend does not exist yet, so the app currently runs against a deterministic
-**mock** implementation of the contract and shows a **SAMPLE DATA** badge on
-every view while it does.
+**Live site:** https://kagema-ctrl.github.io/kwale-dune-recovery-monitor/
 
-- Stack: Vite + TypeScript, no UI framework. Leaflet 1.9 for mapping,
-  Observable Plot for figures, Vitest for tests.
-- No ArcGIS Maps SDK, Calcite, esri-leaflet or Leaflet UI-kit plugins: the layer
-  toggles, legend, info card, compare mode and drawer are plain DOM and CSS.
+- Analysis engine: Google Earth Engine, run monthly by GitHub Actions.
+- Front end: Vite + TypeScript + Leaflet, no UI framework, deployed to GitHub Pages.
+- No server and no paid cloud services: the engine commits plain JSON, the site reads it.
 
 ---
 
-## Setup
+## Architecture
 
-Requires Node 20 or newer (developed on Node 24).
+```
+engine/update_indices.py          Earth Engine: composites, zonal stats, scene lists,
+   │                              inferred rehab years, classified vector index layers
+   │  reads  public/data/*.geojson        (zones, water, study area)
+   │  writes public/data/meta.json
+   │         public/data/stats.json
+   │         public/data/scenes.json
+   │         public/data/index_vectors/<INDEX>/<year>.geojson
+   ▼
+.github/workflows/update-indices.yml      monthly cron + manual dispatch
+   │  auth: Workload Identity Federation (no JSON key in the repo)
+   │  commits any change under public/data
+   ▼
+.github/workflows/pages.yml               builds the Vite site, deploys to Pages
+   │  also triggered by workflow_run of "Update indices", because a push made with
+   │  GITHUB_TOKEN does not fire push workflows
+   ▼
+src/  StaticIndexService reads those JSON files; one store drives map, figures, tables
+```
+
+The front end never calls Earth Engine. It reads committed files, so the site is
+static, free to host, and still correct if Earth Engine is unreachable.
+
+### Why vector index layers rather than raster tiles
+
+`Export.map.toCloudStorage` needs a Cloud Storage bucket, which needs an open billing
+account. This project has none, so the index is served as **classified vector polygons**
+instead: each composite is binned into the seven palette classes and vectorised.
+
+- Drawn without outlines, they read like a raster.
+- They are `interactive: false`, so clicks fall through to the zone polygons and the
+  zone info card keeps working over the shading.
+- ~1.0 MB raw, ~124 KB gzipped per index-year.
+- Statistics are always reduced from the 30 m raster, never from these polygons.
+
+Zone interiors are cut at the native **30 m**; the surrounding study area at 60 m
+(90 m where a cloudy year fragments past Earth Engine's 5,000-element `getInfo` cap).
+Polygons smaller than two pixels are dropped and the rest simplified at half the cut
+scale. Those are display choices only and change no statistic.
+
+If a bucket becomes available later, the raster path is still in the code
+(`meta.tiles`, `ApiIndexService.getTiles`) and can be re-enabled without touching the
+front end.
+
+---
+
+## Setup that has been done
+
+### Google Cloud (project `kagemagee`)
+
+| Item | Value |
+| --- | --- |
+| Earth Engine API | already enabled |
+| Service account | `kwale-engine@kagemagee.iam.gserviceaccount.com` |
+| Project roles | `roles/earthengine.writer`, `roles/serviceusage.serviceUsageConsumer` |
+| Extra APIs enabled | `sts.googleapis.com`, `iamcredentials.googleapis.com` |
+| Workload Identity pool | `github` (global) |
+| OIDC provider | `kwale-repo`, issuer `https://token.actions.githubusercontent.com` |
+| Provider condition | `assertion.repository == 'Kagema-ctrl/kwale-dune-recovery-monitor'` |
+| Impersonation | that repository holds `roles/iam.workloadIdentityUser` on the SA |
+
+No service-account key was ever created. GitHub mints a short-lived OIDC token,
+Google exchanges it for credentials, and only this one repository can do so.
+
+**Not created, and why:** the tile bucket `kwale-tiles-kagemagee`. Billing account
+`0193DF-46E22D-80F29F` is closed, so `gcloud storage buckets create` returns
+`HTTPError 403: The billing account for the owning project is disabled in state closed`.
+The same blocker rules out Earth Engine table assets, which can only be ingested from
+`gs://`. Both are worked around as described above, at no cost.
+
+### GitHub (`Kagema-ctrl/kwale-dune-recovery-monitor`, public)
+
+Repository variables (no secrets needed):
+
+| Variable | Value |
+| --- | --- |
+| `EE_PROJECT` | `kagemagee` |
+| `WIF_PROVIDER` | `projects/288199269765/locations/global/workloadIdentityPools/github/providers/kwale-repo` |
+| `SERVICE_ACCOUNT` | `kwale-engine@kagemagee.iam.gserviceaccount.com` |
+
+`TILE_BUCKET` is deliberately **not** set: there is no bucket, and the engine no
+longer reads it. Add it only if the raster export is ever restored.
+
+Pages is enabled with GitHub Actions as the source.
+
+---
+
+## Running it
+
+### Locally
 
 ```bash
 npm install
-cp .env.example .env     # Windows: copy .env.example .env
-npm run dev              # http://localhost:5173
+npm run dev                 # http://localhost:5173, reads public/data/*.json
+npm run build               # type-check + production build
+npm test                    # 119 Vitest tests
 ```
 
-| Script | What it does |
+The engine needs Python 3.11+ and Application Default Credentials with the Earth
+Engine scope:
+
+```bash
+python -m pip install earthengine-api google-auth
+EE_PROJECT=kagemagee python engine/update_indices.py incremental   # latest season only
+EE_PROJECT=kagemagee python engine/update_indices.py full          # every year
+```
+
+On Windows, `gcloud`, `gh` and `earthengine` may not be on PATH. They install to:
+
+```
+%LOCALAPPDATA%\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd
+C:\Program Files\GitHub CLI\gh.exe
+%LOCALAPPDATA%\Python\pythoncore-3.14-64\Scripts\earthengine.exe
+```
+
+`incremental` writes statistics for every year but index layers only for the newest
+season — that is what the monthly cron runs. `full` rewrites every year's layers and
+is what you want after changing the zones, the palette or the class breaks.
+
+### In CI
+
+```bash
+gh workflow run update-indices.yml -f mode=full      # or -f mode=incremental
+gh run watch <run-id>
+```
+
+The cron is `0 3 1 * *` (03:00 UTC on the 1st). The Jan–Mar season only closes in
+April, so the first run that adds a new year is the one on 1 May.
+
+### Regenerating the report figure
+
+```bash
+python -m pip install matplotlib
+python engine/plot_stats.py NDVI docs/figures/ndvi_by_zone.png
+```
+
+### Switching the data source
+
+`VITE_DATA_SOURCE` in `.env`, or the default in `src/config/app.ts`:
+
+| Value | Reads |
 | --- | --- |
-| `npm run dev` | Vite dev server with hot reload |
-| `npm run build` | Type-check (`tsc --noEmit`) then production build into `dist/` |
-| `npm run preview` | Serve the built `dist/` |
-| `npm test` | Vitest, once |
-| `npm run test:watch` | Vitest, watching |
+| `static` (default) | `public/data/*.json` from the engine — what the deployed site uses |
+| `mock` | deterministic synthetic data, for UI work with no network |
+| `api` | a live backend implementing `docs/api-contract.md` |
 
-### Environment
+---
 
-`.env` (see `.env.example`) holds two variables and **no secrets** — every
-Earth Engine credential stays on the backend:
+## Replacing or adding zones
 
-```ini
-VITE_API_BASE_URL=http://localhost:8080
-VITE_DATA_SOURCE=mock          # mock | api
-```
+The engine and the front end read the **same** `public/data/zones.geojson`, so they
+cannot drift apart.
 
-## Switching from the mock to the real API
+1. Replace `public/data/zones.geojson`. Each feature needs `zone_id`, `name`,
+   `type` (`mined` or `reference`), `rehab_year` (may be `null`) and `area_ha`,
+   in WGS84.
+2. For each new `zone_id`, add an entry to `ZONES` in
+   [src/config/zones.ts](src/config/zones.ts) with `available: true` and a colour.
+   A zone in the GeoJSON but not the registry is ignored; a zone in the registry but
+   not the GeoJSON is listed as "boundary pending" and never drawn or charted.
+3. Re-run the engine in `full` mode so every year's statistics and index layers are
+   rebuilt against the new boundaries.
 
-One line. Either set it in `.env`:
+Keep `zone_id` values stable: they key the statistics, the figures and the CSV export.
 
-```ini
-VITE_DATA_SOURCE=api
-VITE_API_BASE_URL=https://api.example.org
-```
+Current zones (all seven delivered):
 
-…or change the default in [src/config/app.ts](src/config/app.ts) (`DATA_SOURCE`).
-`createIndexService()` in [src/services/index.ts](src/services/index.ts) then
-returns `ApiIndexService` instead of `MockIndexService`, and because both
-implement the same `IndexService` interface nothing else changes. The SAMPLE DATA
-badge disappears on its own: it is driven by `service.isSample`.
+| `zone_id` | Name | Type | Area | Colour |
+| --- | --- | --- | --- | --- |
+| `central_dune` | Central Dune | mined | 171.9 ha | vermillion `#D55E00` |
+| `south_dune` | South Dune | mined | 386.4 ha | orange `#E69F00` |
+| `south_dune_west` | South Dune (western block) | mined | 50.2 ha | black `#000000` |
+| `bumamani` | Bumamani | mined | 36.6 ha | reddish purple `#CC79A7` |
+| `north_dune` | North Dune | mined | 49.9 ha | yellow `#F0E442` |
+| `gongoni_forest` | Gongoni Forest Reserve | reference | 771.5 ha | bluish green `#009E73` |
+| `buda_forest` | Buda (Mafisini) Forest | reference | 745.7 ha | blue `#0072B2` |
 
-`ApiIndexService` adds a 30 s timeout, one retry on network error / timeout /
-5xx, in-memory caching per index and year, and re-requests tile templates once
-`expiresAt` has passed. It is covered by unit tests with a mocked `fetch`
-([src/services/\_\_tests\_\_/ApiIndexService.test.ts](src/services/__tests__/ApiIndexService.test.ts)),
-since it cannot be exercised end to end yet.
+The tailings storage facility (`public/data/tsf.geojson`) is drawn for context only.
+It is never analysed and deliberately not an Earth Engine input.
+
+---
+
+## Method
+
+Unchanged from the original specification; do not alter without a deliberate decision,
+because every figure depends on it.
+
+| Step | Choice |
+| --- | --- |
+| Sensors | Landsat 5 TM, 7 ETM+, 8 OLI, 9 OLI-2, Collection 2 Level-2 surface reflectance |
+| Season | January–March (dry season), complete seasons only |
+| Scene filter | `CLOUD_COVER < 60 %` |
+| Pixel mask | `QA_PIXEL` cloud, cloud shadow, dilated cloud, cirrus; `QA_RADSAT` saturation |
+| Harmonisation | Roy et al. (2016) TM/ETM+ → OLI coefficients |
+| Composite | per-pixel median of per-scene index values |
+| Water | `water.geojson` masked out, so it never enters a statistic |
+| Zone geometry | 30 m inward buffer, to drop mixed edge pixels |
+| Reduction | mean, standard deviation and valid-pixel count at 30 m, EPSG:32637 |
+| Indices | NDVI = (NIR − Red)/(NIR + Red); SAVI = 1.5·(NIR − Red)/(NIR + Red + 0.5) |
+| Quality flag | a zone-year with < 70 % valid pixels is flagged, shown and never dropped |
+| Recovery ratio | zone mean ÷ mean of the reference forests, same year |
+| Trend | Sen's slope from each zone's rehabilitation year onwards |
+
+### Rehabilitation years
+
+`zones.geojson` records no `rehab_year`, so the engine infers one as **the year after
+each mined zone's NDVI minimum** and publishes it as `meta.rehabYearInferred`. The UI
+labels these "rehab ≈ YEAR (inferred)" and the slope table marks them `≈`, so an
+inference is never mistaken for a record. See the findings below: only Central Dune's
+inferred year is currently trustworthy. Documented dates from Base Titanium would
+replace the inference — put them in `rehab_year` and they take precedence automatically.
 
 ---
 
 ## Data files
 
-WGS84 GeoJSON, served as static assets from **`public/data/`**:
-
-| File | Contents |
+| File | Role |
 | --- | --- |
-| `study_area.geojson` | Study area boundary, ~29,300 ha (dashed outline) |
-| `mining_lease.geojson` | Special Mining Lease outline, ~2,620 ha (source to be confirmed) |
-| `zones.geojson` | Analysis zones: `zone_id`, `name`, `type` (`mined` \| `reference`), `rehab_year` (nullable), `area_ha` |
-| `water.geojson` | 14 water bodies, drawn as a hatched mask and excluded from statistics by the engine |
+| `public/data/study_area.geojson` | analysis extent, ~29,300 ha |
+| `public/data/mining_lease.geojson` | Special Mining Lease outline, ~2,620 ha |
+| `public/data/zones.geojson` | the seven analysis zones (engine input **and** map layer) |
+| `public/data/water.geojson` | 14 water bodies, masked out of all statistics |
+| `public/data/tsf.geojson` | tailings storage facility, display only |
+| `public/data/meta.json` | engine output: years, method, palette, inferred rehab years, timestamp |
+| `public/data/stats.json` | engine output: one row per zone × year × index |
+| `public/data/scenes.json` | engine output: scene ids and dates per year |
+| `public/data/index_vectors/…` | engine output: classified vector index layers |
+| `data/gee_assets/*.zip` | shapefile originals, kept for reference (not uploaded) |
 
-`kwale_app_data/` holds the original delivery of the same four files and is not
-read by the app; `public/data/` is the copy the app serves.
-
-### Adding a zone
-
-Six zones are planned. Only **Central Dune** has a boundary so far; the other
-five are listed in the UI as "boundary pending", greyed out, and are never drawn
-or charted.
-
-To add one:
-
-1. Append its feature to `public/data/zones.geojson` with the **same `zone_id`**
-   as the registry entry, and `type`, `rehab_year`, `area_ha` filled in.
-2. In [src/config/zones.ts](src/config/zones.ts), set `available: true` on that
-   zone.
-
-That is the whole change — no other code edits. The zone appears in the list,
-on the map, in both figures, in the Sen's slope table and in the CSV. A zone
-whose flag is on but whose polygon is still missing stays pending, so the two
-can be done in either order. Keep `zone_id` stable: the same file is uploaded to
-Earth Engine as an asset and the backend keys its zonal statistics on these ids.
-
-| `zone_id` | Name | Type | Colour (Okabe-Ito) |
-| --- | --- | --- | --- |
-| `central_dune` | Central Dune | mined | vermillion `#D55E00` |
-| `south_dune` | South Dune | mined | orange `#E69F00` |
-| `bumamani` | Bumamani | mined | reddish purple `#CC79A7` |
-| `north_dune` | North Dune | mined | yellow `#F0E442` |
-| `gongoni_forest` | Gongoni Forest | reference | bluish green `#009E73` |
-| `buda_forest` | Buda Forest | reference | blue `#0072B2` |
-
-Until a reference forest is delivered, the recovery ratio cannot be computed
-(it needs a reference mean for the same year), so Fig. 2 and the slope table
-show an explicit empty state rather than a misleading number.
-
----
-
-## API contract
-
-Full contract, with field tables, error codes and client behaviour:
-**[docs/api-contract.md](docs/api-contract.md)**. The mock matches it exactly.
-
-| Endpoint | Returns |
-| --- | --- |
-| `GET /api/meta` | years, season window, cloud rule, composite, collections, palette, domains |
-| `GET /api/tiles?index=&year=` | `{ urlTemplate, attribution, expiresAt }` — XYZ template from Earth Engine `getMapId` |
-| `GET /api/stats?index=&year=` | `{ rows: [{ zoneId, year, index, mean, sd, validPixels, totalPixels }] }` |
-| `GET /api/stats/series?index=` | the same rows for every year |
-| `GET /api/scenes?year=` | `{ scenes: [{ id, date, cloudPct, sensor }] }` |
-| errors | `{ error: { code, message } }` with an appropriate HTTP status |
-
-`mean` and `sd` are `null` together when a zone had no valid pixels. The UI
-flags a row "low data quality" when `validPixels / totalPixels < 0.7`.
-
-The palette and domains in [src/config/palette.ts](src/config/palette.ts) are
-the same values the backend must use for the Earth Engine visualisation, so the
-raster and the legend describe the same thing.
-
-### What the mock does
-
-[src/services/MockIndexService.ts](src/services/MockIndexService.ts) generates
-values from a seeded RNG (no `Math.random`), so a given zone, year and index
-always yields the same number:
-
-- mined zones sit near forest values, drop during an assumed disturbance period
-  from 2013 onwards, then recover asymptotically towards, but not to, the
-  reference level;
-- reference forests stay stable with small inter-annual noise;
-- 2003, 2011, 2016 and 2022 have thin coverage, and 2008 has none for mined
-  zones, so the "low data quality" and missing-value paths are exercised;
-- `getTiles` returns `null`, so the map shows "raster preview not connected";
-- every call waits 300–1500 ms, so the loading states are exercised.
-
-CSV exports taken while the mock is active carry a `# source: sample data`
-header line plus a warning line, so a downloaded file cannot be mistaken for
-real measurements.
-
----
-
-## Layout and behaviour
-
-```
-Header            title, period, data-source tag, SAMPLE DATA badge, Methods
-Control rail      index (NDVI | SAVI), year (slider + prev/next), compare, zone list
-Map               basemap toggle, study area, lease, zones, water mask,
-                  index raster + opacity, scale bar, legend, info card
-Analysis panel    Trends (Fig. 1) · Recovery (Fig. 2 + Sen's slope) · Data (table + CSV)
-Methods drawer    source, season, cloud rule, compositing, formulas, scene lists
-```
-
-Everything is driven from one store ([src/state/store.ts](src/state/store.ts),
-[src/state/controller.ts](src/state/controller.ts)): changing the index, year,
-compare mode or selected zone updates the map, legend, info card, figures and
-table together. Derived values are pure functions in
-[src/state/selectors.ts](src/state/selectors.ts).
-
-Compare mode opens a second Leaflet map, kept in step by our own
-[src/map/syncMaps.ts](src/map/syncMaps.ts). Both maps call `invalidateSize()`
-whenever the region resizes (`ResizeObserver` plus the window `resize` event),
-so panels opening or compare toggling never leaves a map mis-sized. Layout is
-checked at 1440 px, 1024 px and 375 px with no horizontal page scroll; the
-analysis panel moves below the map under 1280 px and the rail stacks under
-880 px.
-
-### Accessibility
-
-- Full keyboard operation: segmented control and tabs follow the ARIA
-  radiogroup/tablist patterns, the year slider is a native range input, the zone
-  list is a list of buttons, and Escape closes the drawer and the info card.
-- Visible focus rings everywhere, AA contrast, ARIA labels on every control.
-- Each figure carries a text summary that states the actual values, so the SVG
-  is not the only way to read it.
-- `prefers-reduced-motion` is respected.
-
----
-
-## Project structure
-
-```
-public/data/          GeoJSON study inputs (served as static assets)
-docs/api-contract.md  the contract the backend must implement
-src/
-  config/             app.ts (years, season, source), zones.ts (registry), palette.ts (ramp + domains)
-  services/           IndexService.ts (interface), MockIndexService, ApiIndexService, geoData, rng
-  state/              store.ts, appState.ts, controller.ts, selectors.ts
-  map/                MapView.ts, basemaps.ts, layers.ts, syncMaps.ts
-  components/         Header, ControlRail, IndexToggle, YearSelector, CompareControl, ZoneList,
-                      MapRegion, Legend, InfoCard, AnalysisPanel, TrendsTab, RecoveryTab, DataTab,
-                      MethodsDrawer, figure.ts
-  charts/             trends.ts (Fig. 1), recovery.ts (Fig. 2)
-  utils/              recovery.ts, sens.ts, csv.ts, format.ts  (+ __tests__)
-  styles/             tokens.css, base.css, layout.css, components.css, leaflet.css
-```
-
-### Tested utilities
-
-- `recoveryRatio(zoneMean, referenceMeans[])` — zone mean ÷ mean of the
-  reference means for the same year; `null` when either side is missing.
-- `sensSlope(years[], values[])` — Theil-Sen median of pairwise slopes,
-  ignoring nulls; robust to the occasional cloud-affected year.
-- `toCSV(rows, options)` — RFC 4180 escaping, comment header lines, nulls as
-  empty fields.
-- Number formatting — indices to 3 decimals, areas to 1 decimal with `ha`,
-  percentages to 1 decimal, `—` for missing values, never `0`.
-
-`npm test` runs 103 tests covering these, the seeded RNG, both service
-implementations and the whole state layer (including "flip the `available`
-flag and the zone appears").
+Boundary provenance is listed in the app's Methods drawer. The mining lease is
+"Base Titanium operations map (2024), digitised by the author".
 
 ---
 
 ## Attributions
 
-Credited in Leaflet's attribution control on every map:
-
 - **CARTO Positron** basemap — © CARTO, data © OpenStreetMap contributors
-- **Esri World Imagery** — © Esri (Maxar, Earthstar Geographics, and the GIS
-  User Community)
+- **Esri World Imagery** — © Esri (Maxar, Earthstar Geographics, and the GIS User Community)
 - **Landsat data: USGS, processed in Google Earth Engine**
+- Fonts: IBM Plex Sans / IBM Plex Mono (Google Fonts)
 
-Fonts: IBM Plex Sans and IBM Plex Mono via Google Fonts.
+---
 
-## Known gaps
+## Known limitations
 
-- The backend does not exist yet, so `ApiIndexService` is unit-tested but not
-  verified end to end, and no real raster has been displayed.
-- Five of the six zone boundaries are pending; until a reference forest arrives,
-  Fig. 2 and the recovery table have nothing to compute.
-- `rehab_year` is `null` for Central Dune, so the Sen's slope table falls back
-  to the assumed mining start (2013) and marks the row with an asterisk.
-- The mining lease area (~2,620 ha) still needs its source confirmed.
+- No Cloud Storage, so no raster tiles and no Earth Engine table assets (see above).
+- `rehab_year` is undocumented for every zone; the inference is provisional.
+- The SAVI display domain (−0.1 to 1.0) is wider than the observed range
+  (0.11 to 0.55), so SAVI uses only the lower half of the colour ramp.
+- 2000, 2008 and 2012 rest on a single usable scene each.
+- The mining lease area still needs its source confirmed.
