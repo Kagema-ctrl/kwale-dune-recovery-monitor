@@ -352,11 +352,13 @@ function drawPanel(
     group.appendChild(
       svgEl('line', { x1: px, y1: y + height, x2: px, y2: y + height + 4, stroke: '#1A1A1A', 'stroke-width': 0.8 }),
     );
+    // Anchor the end labels inward, or the outermost one is cut by the page.
+    const anchor = px > x + width - 26 ? 'end' : px < x + 26 ? 'start' : 'middle';
     group.appendChild(
       text(formatDegreesMinutes(lng, 'lng'), {
         x: px,
         y: y + height + 14,
-        'text-anchor': 'middle',
+        'text-anchor': anchor,
         'font-size': 8,
         fill: '#5F5F5A',
       }),
@@ -616,13 +618,18 @@ function drawLocator(
 }
 
 /**
- * Build the whole map page as one SVG, sized for A4 landscape at 96 dpi
- * minus 12 mm margins.
+ * Build the whole map page as one SVG, sized for A4 portrait at ~96 dpi less
+ * 12 mm margins.
+ *
+ * Portrait puts the map across the full width with the furniture underneath,
+ * rather than in a side column: a 15 km-wide study area is taller than it is
+ * wide here, so the map gets the page width and the legend, scale, locator
+ * and credits sit below it.
  */
 export function createMapPage(input: MapPageInput): SVGSVGElement {
-  // A4 landscape 297x210 mm, less 12 mm margins, at ~3.78 px/mm.
-  const width = 1040;
-  const height = 736;
+  // A4 portrait 210x297 mm, less 12 mm margins, at ~3.78 px/mm.
+  const width = 702;
+  const height = 1020;
 
   const svg = svgEl('svg', {
     width,
@@ -635,7 +642,7 @@ export function createMapPage(input: MapPageInput): SVGSVGElement {
   svg.appendChild(svgEl('rect', { x: 0, y: 0, width, height, fill: '#FFFFFF' }));
 
   // ---- titles ------------------------------------------------------------
-  svg.appendChild(text(input.title, { x: 0, y: 20, 'font-size': 16, 'font-weight': 600 }));
+  svg.appendChild(text(input.title, { x: 0, y: 20, 'font-size': 15, 'font-weight': 600 }));
   let subtitleY = 36;
   for (const line of input.subtitles) {
     svg.appendChild(text(line, { x: 0, y: subtitleY, 'font-size': 10, fill: '#5F5F5A' }));
@@ -644,14 +651,18 @@ export function createMapPage(input: MapPageInput): SVGSVGElement {
 
   // ---- layout ------------------------------------------------------------
   const mapTop = subtitleY + 6;
-  const sideWidth = 180;
-  const panelGap = 14;
   const bottomPanelHeight = 74;
-  const mapHeight = height - mapTop - bottomPanelHeight - 26;
-  const mapsWidth = width - sideWidth - panelGap;
+  const furnitureHeight = 176;
+  const panelGap = 12;
+  const mapHeight = height - mapTop - bottomPanelHeight - furnitureHeight - 20;
 
+  // Latitude labels hang off the left edge of the frame, so the map needs a
+  // gutter or they are clipped by the page.
+  const gutter = 38;
+  const rightPad = 8;
   const panelCount = Math.max(1, input.panels.length);
-  const panelWidth = (mapsWidth - panelGap * (panelCount - 1)) / panelCount;
+  const panelWidth =
+    (width - gutter - rightPad - panelGap * (panelCount - 1)) / panelCount;
 
   // Both panels share one extent and one scale.
   const fitted = fitAspect(input.bounds, panelWidth / mapHeight);
@@ -662,44 +673,54 @@ export function createMapPage(input: MapPageInput): SVGSVGElement {
       svg,
       panel,
       pageInput,
-      i * (panelWidth + panelGap),
+      gutter + i * (panelWidth + panelGap),
       mapTop,
       panelWidth,
       mapHeight,
     );
   });
 
-  // ---- side column: north arrow, legend, locator ------------------------
-  const sideX = mapsWidth + panelGap;
-  drawNorthArrow(svg, sideX + 18, mapTop + 4);
-  const afterLegend = drawLegend(svg, pageInput, sideX, mapTop + 54, sideWidth);
-  drawLocator(svg, pageInput, sideX, afterLegend + 6, sideWidth, 120);
+  // ---- furniture row, under the map -------------------------------------
+  const furnitureTop = mapTop + mapHeight + 26;
 
-  // ---- scale bar, shared by both panels ---------------------------------
-  drawScaleBar(svg, fitted, panelWidth, 8, mapTop + mapHeight - 12);
+  // North arrow and scale bar share the left column; the legend starts clear
+  // of the widest bar so its label cannot land on the symbol list.
+  const legendX = 230;
+  drawNorthArrow(svg, 24, furnitureTop);
+  drawScaleBar(svg, fitted, panelWidth, 8, furnitureTop + 72);
+
+  drawLegend(svg, pageInput, legendX, furnitureTop + 8, 240);
+
+  // Locator on the right.
+  drawLocator(svg, pageInput, width - 190, furnitureTop, 190, 150);
 
   // ---- bottom panel ------------------------------------------------------
   const panelY = height - bottomPanelHeight;
   svg.appendChild(
-    svgEl('rect', { x: 0, y: panelY, width, height: bottomPanelHeight, fill: '#FAFAF7', stroke: '#1A1A1A', 'stroke-width': 0.8 }),
+    svgEl('rect', {
+      x: 0,
+      y: panelY,
+      width,
+      height: bottomPanelHeight,
+      fill: '#FAFAF7',
+      stroke: '#1A1A1A',
+      'stroke-width': 0.8,
+    }),
   );
 
-  const column = width / 3 - 8;
+  const column = width / 2 - 10;
   const lines: string[][] = [
     [
       `Data: ${MAP_PANEL_TEXT.dataSource}`,
       `Composite: ${input.compositePeriod}`,
       `Projection: ${MAP_PANEL_TEXT.projection}`,
+      `Index: ${input.index}`,
     ],
     [
       `Zone boundaries: ${MAP_PANEL_TEXT.zoneSource}`,
       MAP_PANEL_TEXT.locatorSource,
-      `Index: ${input.index}`,
-    ],
-    [
       `Author: ${input.author}`,
-      `Generated: ${input.generatedAt}`,
-      `Data version: ${input.dataVersion}`,
+      `Generated: ${input.generatedAt} · Data version: ${input.dataVersion}`,
     ],
   ];
 
@@ -708,8 +729,8 @@ export function createMapPage(input: MapPageInput): SVGSVGElement {
       svg.appendChild(
         text(line, {
           x: 8 + col * (column + 8),
-          y: panelY + 18 + row * 13,
-          'font-size': 7.5,
+          y: panelY + 16 + row * 13,
+          'font-size': 7,
           fill: '#1A1A1A',
         }),
       );

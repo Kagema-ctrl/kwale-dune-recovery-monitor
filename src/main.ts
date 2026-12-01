@@ -32,6 +32,12 @@ function mount(): void {
     ControlRail(controller),
     MapRegion(controller),
     AnalysisPanel(controller),
+  );
+
+  // Overlays are siblings of the app shell, not children of it. Printing
+  // hides .app, and anything inside it goes with it: with the report overlay
+  // nested there, "Print" produced a blank page.
+  document.body.append(
     ...MethodsDrawer(controller),
     ...createOnboarding(controller).elements,
     createReportBuilder(controller).element,

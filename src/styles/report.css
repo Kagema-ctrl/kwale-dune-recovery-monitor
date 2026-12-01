@@ -460,17 +460,38 @@
     overflow: visible;
   }
 
+  /*
+   * The status table has twelve columns. On screen it scrolls; on paper it
+   * would simply be cut off, so it is allowed to wrap and set tighter.
+   */
+  .report-table {
+    table-layout: fixed;
+    width: 100%;
+    font-size: 7.5pt;
+  }
+
+  .report-table th {
+    white-space: normal;
+  }
+
+  .report-table th,
+  .report-table td {
+    padding-right: 3px;
+    overflow-wrap: anywhere;
+  }
+
   @page {
     size: A4 portrait;
     margin: 18mm 16mm;
   }
 
   /*
-   * Maps get their own landscape sheet. A named page is the only way to mix
-   * orientations in one document: the rest of the report stays portrait.
+   * The map keeps its own sheet, in portrait like the rest of the report.
+   * A named page still earns its place: it gives the map narrower margins
+   * than the text pages, so the figure gets the full width.
    */
   @page map {
-    size: A4 landscape;
+    size: A4 portrait;
     margin: 12mm;
   }
 
@@ -485,9 +506,16 @@
     overflow: visible;
   }
 
+  /*
+   * Let the SVG use its intrinsic size: 702x1020 px is 186x270 mm, which is
+   * exactly A4 portrait inside the 12 mm margins of the named page. Forcing
+   * width:100% against the full sheet stretched it past the printable height
+   * and pushed the map onto a second sheet.
+   */
   .report-map-page-svg {
-    width: 100%;
+    width: auto;
     height: auto;
-    max-width: none;
+    max-width: 100%;
+    max-height: 270mm;
   }
 }

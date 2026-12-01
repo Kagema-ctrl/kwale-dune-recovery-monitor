@@ -36,6 +36,19 @@ export interface MapPageRequest {
   titleOverride?: string;
 }
 
+/**
+ * Only the selected zones, as a FeatureCollection.
+ *
+ * The map must show what the reader picked: a zone switched off in the builder
+ * should not appear on the page, or the title and the drawing disagree.
+ */
+function selectedZoneFeatures(geo: GeoBundle | null, zoneIds: Set<string>): unknown {
+  const features = (geo?.zones?.features ?? []).filter((feature) =>
+    zoneIds.has(String(feature.properties?.zone_id ?? '')),
+  );
+  return { type: 'FeatureCollection', features };
+}
+
 /** Bounds of the selected zones only, so the extent follows the selection. */
 function selectedZoneBounds(geo: GeoBundle | null, zoneIds: Set<string>): LngLatBounds[] {
   if (!geo?.zones?.features) return [];
@@ -95,7 +108,7 @@ export function buildMapPage(request: MapPageRequest): HTMLElement {
     title,
     subtitles,
     figureNumber: request.figureNumber,
-    zones: geo?.zones,
+    zones: selectedZoneFeatures(geo, selectedIds),
     zoneColors: request.zoneColors,
     zoneTypes: request.zoneTypes,
     lease: geo?.miningLease,
