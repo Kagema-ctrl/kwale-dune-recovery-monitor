@@ -53,6 +53,8 @@ export const DATA_FILES = {
   water: 'data/water.geojson',
   /** Tailings storage facility: display only, never analysed. */
   tsf: 'data/tsf.geojson',
+  /** Kenya and Kwale outlines for the report's locator inset. */
+  locator: 'data/kenya_locator.geojson',
 } as const;
 
 /** Files the Earth Engine workflow writes, read by StaticIndexService. */

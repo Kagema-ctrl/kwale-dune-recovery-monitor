@@ -96,6 +96,10 @@ export function AnalysisPanel(controller: AppController): HTMLElement {
   controller.store.watch((s) => s.selectedZoneId, sync);
   controller.store.watch((s) => s.zoneFeatures, sync);
   controller.store.watch((s) => s.scenes, sync);
+  // Legend toggles and line highlighting live in the store, so the panel has
+  // to redraw for them too.
+  controller.store.watch((s) => s.hiddenZoneIds, sync);
+  controller.store.watch((s) => s.hoveredZoneId, sync);
 
   const panel = el('section', { class: 'analysis-panel', 'aria-label': 'Analysis' }, [
     tablist,

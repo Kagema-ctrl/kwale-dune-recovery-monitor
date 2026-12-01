@@ -99,6 +99,17 @@
   font-weight: var(--weight-medium);
 }
 
+.report-options input[type='text'] {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--surface);
+  border: var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  width: 100%;
+}
+
 .report-inline-warning {
   border: var(--hairline) solid var(--warn);
   background: var(--warn-soft);
@@ -364,6 +375,22 @@
   }
 }
 
+/* ---- the map page ------------------------------------------------------- */
+
+.report-map-page {
+  margin: var(--space-5) 0;
+  background: var(--surface);
+  border: var(--border);
+  padding: var(--space-3);
+  overflow-x: auto;
+}
+
+.report-map-page-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
 /* ==========================================================================
    Print
    ========================================================================== */
@@ -434,6 +461,33 @@
   }
 
   @page {
+    size: A4 portrait;
     margin: 18mm 16mm;
+  }
+
+  /*
+   * Maps get their own landscape sheet. A named page is the only way to mix
+   * orientations in one document: the rest of the report stays portrait.
+   */
+  @page map {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  .report-map-page {
+    page: map;
+    break-before: page;
+    break-after: page;
+    break-inside: avoid;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+  }
+
+  .report-map-page-svg {
+    width: 100%;
+    height: auto;
+    max-width: none;
   }
 }

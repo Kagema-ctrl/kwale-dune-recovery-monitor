@@ -10,7 +10,8 @@ import { DATA_CREDIT, STUDY, seasonWindowLabel } from '../config/app';
 import { RECOVERY_CLASS_NOTE, recoveryClassLegend, type ReportSectionId } from '../config/report';
 import { baselineRatioBarChart, baselineRatioSummary, statusTimeSeriesChart } from '../charts/reportFigures';
 import type { GeoBundle } from '../services/geoData';
-import type { IndexName, MetaResponse, Scene } from '../services/IndexService';
+import type { IndexName, MetaResponse, Scene, SurfaceClass } from '../services/IndexService';
+import { buildMapPage } from './ReportMapPage';
 import { createMapFigure, createMapLegend } from '../report/mapFigure';
 import { scopeSentence, zoneStatusSentence, zoneTrendSentence } from '../report/narrative';
 import { formatPValue } from '../report/stats';
@@ -30,6 +31,8 @@ import { el, swatch } from '../ui/dom';
 export interface ReportContext {
   meta: MetaResponse | null;
   geo: GeoBundle | null;
+  /** Author's replacement for the generated map title, when they typed one. */
+  mapTitleOverride?: string;
   /** Classified index surface for the status year, if one was loaded. */
   surface?: { geojson: unknown; classes: { c: number; min: number; max: number; color: string }[] } | null;
   /** Surface from the baseline period, for the inset comparison. */
@@ -38,6 +41,10 @@ export interface ReportContext {
   scenes: Scene[];
   zoneColors: Record<string, string>;
   sections: Set<ReportSectionId>;
+  /** Every selectable zone, so the title can say "all zones". */
+  allZones?: Array<{ id: string; name: string; type: 'mined' | 'reference' }>;
+  /** The two surfaces a change report compares. */
+  changeSurfaces?: Array<{ geojson: unknown; classes: SurfaceClass[] } | null>;
 }
 
 function h(level: 2 | 3, text: string, cls = ''): HTMLElement {
@@ -128,7 +135,26 @@ export function renderStatusReport(
 
   // ---- 4. figures --------------------------------------------------------
   if (sections.has('figures')) {
-    doc.appendChild(statusFigures(snapshot, context));
+    // The map gets its own landscape page, with full map elements.
+    doc.appendChild(
+      buildMapPage({
+        geo: context.geo,
+        meta: context.meta,
+        index: snapshot.index,
+        classes: context.surface?.classes ?? [],
+        panels: [{ label: String(snapshot.statusYear), surface: context.surface ?? null }],
+        zones: snapshot.zones.map((z) => ({ id: z.zoneId, name: z.zoneName, type: z.zoneType })),
+        allZones: context.allZones ?? [],
+        zoneColors: context.zoneColors,
+        zoneTypes: Object.fromEntries(snapshot.zones.map((z) => [z.zoneId, z.zoneType])),
+        mode: 'status',
+        year: snapshot.statusYear,
+        lowQualityValidPercent: lowestValidPercent(snapshot),
+        figureNumber: 'Fig. 1.',
+        titleOverride: context.mapTitleOverride,
+      }),
+    );
+    doc.appendChild(statusFigures(snapshot, context, 2));
   }
 
   // ---- 5. data quality ---------------------------------------------------
@@ -213,9 +239,24 @@ function statusTable(snapshot: StatusSnapshot): HTMLElement {
   ]);
 }
 
-function statusFigures(snapshot: StatusSnapshot, context: ReportContext): HTMLElement {
+/** The thinnest zone's valid share, for the low-quality subtitle line. */
+function lowestValidPercent(snapshot: StatusSnapshot): number | null {
+  const fractions = snapshot.zones
+    .map((z) => z.validFraction)
+    .filter((f): f is number => f !== null);
+  if (fractions.length === 0) return null;
+  const lowest = Math.min(...fractions);
+  return lowest < 0.7 ? lowest * 100 : null;
+}
+
+function statusFigures(
+  snapshot: StatusSnapshot,
+  context: ReportContext,
+  startNumber = 1,
+): HTMLElement {
   const section = el('section', { class: 'report-section' }, [h(2, 'Figures')]);
   const { geo, surface, baselineSurface, zoneColors } = context;
+  const figNo = (offset: number) => `Fig. ${startNumber + offset}.`;
 
   // ---- Fig. 1: the status-year map, with a baseline inset ----------------
   const fig1 = el('figure', { class: 'report-figure' });
@@ -264,7 +305,7 @@ function statusFigures(snapshot: StatusSnapshot, context: ReportContext): HTMLEl
   }
   fig1.appendChild(
     el('figcaption', { class: 'report-caption' }, [
-      el('b', { text: 'Fig. 1. ' }),
+      el('b', { text: `${figNo(0)} ` }),
       `${snapshot.index} in ${snapshot.statusYear}, classified into the palette classes, with ` +
         'zone outlines. ' +
         (baselineSurface
@@ -282,7 +323,7 @@ function statusFigures(snapshot: StatusSnapshot, context: ReportContext): HTMLEl
   fig2.append(
     plotHost,
     el('figcaption', { class: 'report-caption' }, [
-      el('b', { text: 'Fig. 2. ' }),
+      el('b', { text: `${figNo(1)} ` }),
       `Mean ${snapshot.index} per zone, ${snapshot.firstYear}–${snapshot.statusYear}. ` +
         'Later years are not drawn. Reference forests are the shaded min–max band with a ' +
         "mean line; each mined zone's pre-mining baseline is its dashed horizontal line. " +
@@ -300,7 +341,7 @@ function statusFigures(snapshot: StatusSnapshot, context: ReportContext): HTMLEl
     fig3.append(
       barHost,
       el('figcaption', { class: 'report-caption' }, [
-        el('b', { text: 'Fig. 3. ' }),
+        el('b', { text: `${figNo(2)} ` }),
         `Recovery against each mined zone's own pre-mining baseline in ${snapshot.statusYear}. ` +
           `Dashed lines mark the class thresholds (${recoveryClassLegend()}); the solid line is ` +
           'the baseline level. ' + RECOVERY_CLASS_NOTE,
@@ -563,6 +604,30 @@ export function renderChangeReport(report: ChangeReport, context: ReportContext)
       );
     }
     doc.appendChild(summary);
+  }
+
+  if (sections.has('figures')) {
+    doc.appendChild(
+      buildMapPage({
+        geo: context.geo,
+        meta: context.meta,
+        index: report.index,
+        classes: context.surface?.classes ?? context.changeSurfaces?.[0]?.classes ?? [],
+        panels: [
+          { label: String(report.fromYear), surface: context.changeSurfaces?.[0] ?? null },
+          { label: String(report.toYear), surface: context.changeSurfaces?.[1] ?? null },
+        ],
+        zones: report.rows.map((r) => ({ id: r.zoneId, name: r.zoneName, type: r.zoneType })),
+        allZones: context.allZones ?? [],
+        zoneColors: context.zoneColors,
+        zoneTypes: Object.fromEntries(report.rows.map((r) => [r.zoneId, r.zoneType])),
+        mode: 'two-year',
+        yearA: report.fromYear,
+        yearB: report.toYear,
+        figureNumber: 'Fig. 1.',
+        titleOverride: context.mapTitleOverride,
+      }),
+    );
   }
 
   if (sections.has('table')) {

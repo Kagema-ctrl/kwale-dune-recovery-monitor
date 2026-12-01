@@ -19,6 +19,8 @@ export interface RecoveryChartInput {
   yLabel?: string;
   /** Label on the dashed 1.0 rule. */
   referenceLabel?: string;
+  /** Draw the hollow ring on low-quality points. */
+  ringLowQuality?: boolean;
 }
 
 export function recoveryChart(input: RecoveryChartInput): SVGSVGElement | HTMLElement {
@@ -49,7 +51,13 @@ export function recoveryChart(input: RecoveryChartInput): SVGSVGElement | HTMLEl
       fontFamily: 'IBM Plex Sans, system-ui, sans-serif',
       fontSize: '11px',
     },
-    x: { label: 'Year', tickFormat: (d: number) => String(d), labelAnchor: 'right', labelOffset: 28 },
+    x: {
+      label: 'Year',
+      interval: 1,
+      tickFormat: (d: number) => String(d),
+      labelAnchor: 'right',
+      labelOffset: 28,
+    },
     y: {
       label: yLabel,
       domain: [0, upper],
@@ -103,10 +111,14 @@ export function recoveryChart(input: RecoveryChartInput): SVGSVGElement | HTMLEl
         title: (d: RecoveryPoint) =>
           `${d.zoneName}\n${d.year}: ${formatRatio(d.ratio)}${d.lowQuality ? '\nlow data quality' : ''}`,
       }),
-      Plot.dot(
-        points.filter((p) => p.lowQuality && p.ratio !== null),
-        { x: 'year', y: 'ratio', stroke: '#8A5A00', r: 4.5, strokeWidth: 1 },
-      ),
+      ...(input.ringLowQuality === false
+        ? []
+        : [
+            Plot.dot(
+              points.filter((p) => p.lowQuality && p.ratio !== null),
+              { x: 'year', y: 'ratio', stroke: '#8A5A00', r: 4.5, strokeWidth: 1 },
+            ),
+          ]),
 
       Plot.ruleX([selectedYear], { stroke: '#1F4E79', strokeWidth: 1.25 }),
       Plot.ruleY([0], { stroke: '#1A1A1A', strokeWidth: 1 }),

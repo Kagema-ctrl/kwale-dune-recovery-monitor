@@ -21,6 +21,8 @@ export interface TrendsChartInput {
   selectedYear: number;
   selectedZoneId: string | null;
   width: number;
+  /** Draw the hollow ring on low-quality points. */
+  ringLowQuality?: boolean;
 }
 
 const REFERENCE_BAND_COLOR = '#009E73';
@@ -104,10 +106,12 @@ export function trendsChart(input: TrendsChartInput): (SVGSVGElement | HTMLEleme
     }),
 
     // Low-quality years get a hollow ring so they are visible in print too.
-    Plot.dot(
-      points.filter((p) => p.lowQuality && p.mean !== null),
-      { x: 'year', y: 'mean', stroke: '#8A5A00', r: 4.5, strokeWidth: 1 },
-    ),
+    input.ringLowQuality === false
+      ? null
+      : Plot.dot(
+          points.filter((p) => p.lowQuality && p.mean !== null),
+          { x: 'year', y: 'mean', stroke: '#8A5A00', r: 4.5, strokeWidth: 1 },
+        ),
 
     // Selected year.
     Plot.ruleX([selectedYear], { stroke: '#1F4E79', strokeWidth: 1.25 }),
@@ -139,6 +143,7 @@ export function trendsChart(input: TrendsChartInput): (SVGSVGElement | HTMLEleme
     },
     x: {
       label: 'Year',
+      interval: 1,
       tickFormat: (d: number) => String(d),
       labelAnchor: 'right',
       labelOffset: 28,

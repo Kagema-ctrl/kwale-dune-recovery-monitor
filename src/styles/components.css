@@ -774,3 +774,245 @@
   gap: var(--space-1);
   white-space: nowrap;
 }
+
+/* ---- interactive charts -------------------------------------------------
+   The crosshair, tooltip and brush are plain DOM over the plot, so they work
+   the same in the panel and in the enlarged view. */
+
+.chart-figure {
+  position: relative;
+}
+
+.chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.chart-enlarge {
+  flex: none;
+  font-size: var(--text-md);
+  line-height: 1;
+  padding: var(--space-1) var(--space-2);
+}
+
+.chart-interactive {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.chart-interactive:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.chart-crosshair,
+.chart-selected-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+}
+
+.chart-crosshair {
+  background: var(--accent);
+}
+
+.chart-selected-marker {
+  background: var(--accent);
+  opacity: 0.35;
+  width: 2px;
+}
+
+.chart-crosshair[hidden],
+.chart-selected-marker[hidden],
+.chart-tooltip[hidden],
+.chart-brush[hidden] {
+  display: none;
+}
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 5;
+  background: var(--surface);
+  border: var(--hairline) solid var(--ink);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  font-size: var(--text-xs);
+  pointer-events: none;
+  max-width: 260px;
+}
+
+.chart-tip-head {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-medium);
+  border-bottom: var(--border);
+  padding-bottom: 2px;
+  margin-bottom: var(--space-1);
+}
+
+.chart-tip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.chart-tip-list li {
+  display: grid;
+  grid-template-columns: 9px 1fr auto;
+  gap: var(--space-1);
+  align-items: baseline;
+}
+
+.chart-tip-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius);
+  border: var(--hairline) solid rgba(0, 0, 0, 0.35);
+}
+
+.chart-tip-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tip-detail {
+  grid-column: 2 / -1;
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+.chart-tip-flag {
+  grid-column: 2 / -1;
+  color: var(--warn);
+}
+
+.chart-brush {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--accent-soft);
+  border-left: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  pointer-events: none;
+}
+
+/* Legend entries double as show/hide switches. */
+.key-toggle {
+  border: 0;
+  background: none;
+  padding: 1px var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.key-toggle:hover {
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.key-toggle.is-off {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+/* ---- enlarged chart ----------------------------------------------------- */
+
+.chart-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  background: rgba(26, 26, 26, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.chart-modal {
+  background: var(--surface);
+  border: var(--hairline) solid var(--ink);
+  border-radius: var(--radius);
+  width: 90vw;
+  height: 90vh;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+}
+
+.chart-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  border-bottom: var(--hairline) solid var(--ink);
+  padding-bottom: var(--space-2);
+}
+
+.chart-modal-title {
+  font-size: var(--text-lg);
+}
+
+.chart-modal-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.chart-modal-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--rule);
+}
+
+.chart-modal-plot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+
+.chart-modal-plot svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.chart-modal-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 879px) {
+  .chart-modal-backdrop {
+    padding: 0;
+  }
+
+  .chart-modal {
+    width: 100vw;
+    height: 100vh;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+@media print {
+  .chart-modal-backdrop {
+    display: none !important;
+  }
+}

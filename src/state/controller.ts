@@ -433,6 +433,36 @@ export class AppController {
     this.patch({ rasterOpacity: Math.min(1, Math.max(0, opacity)) });
   }
 
+  /**
+   * Show or hide a zone in the charts. A new Set each time, because the store
+   * compares with Object.is and would not see a mutation.
+   */
+  toggleZoneHidden(zoneId: string): void {
+    const next = new Set(this.state.hiddenZoneIds);
+    if (next.has(zoneId)) next.delete(zoneId);
+    else next.add(zoneId);
+    this.patch({ hiddenZoneIds: next });
+  }
+
+  /** Alt-click on a legend item: show this zone alone, or restore all. */
+  showOnlyZone(zoneId: string, allZoneIds: string[]): void {
+    const others = allZoneIds.filter((id) => id !== zoneId);
+    const isolated =
+      this.state.hiddenZoneIds.size === others.length &&
+      others.every((id) => this.state.hiddenZoneIds.has(id));
+    this.patch({ hiddenZoneIds: isolated ? new Set<string>() : new Set(others) });
+  }
+
+  showAllZones(): void {
+    if (this.state.hiddenZoneIds.size === 0) return;
+    this.patch({ hiddenZoneIds: new Set<string>() });
+  }
+
+  setHoveredZone(zoneId: string | null): void {
+    if (this.state.hoveredZoneId === zoneId) return;
+    this.patch({ hoveredZoneId: zoneId });
+  }
+
   setTab(tab: TabId): void {
     this.patch({ tab });
   }

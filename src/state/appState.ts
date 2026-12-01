@@ -56,6 +56,10 @@ export interface AppState {
   /** Index raster opacity, 0-1. */
   rasterOpacity: number;
   tab: TabId;
+  /** Zones hidden from the charts; shared by the panel and the enlarged view. */
+  hiddenZoneIds: Set<string>;
+  /** Zone the pointer is over, or the selected zone: dims the others. */
+  hoveredZoneId: string | null;
   methodsOpen: boolean;
   infoCardOpen: boolean;
 
@@ -117,6 +121,8 @@ export function initialAppState(isSample: boolean, sourceLabel: string): AppStat
     basemap: 'light',
     rasterOpacity: 0.85,
     tab: 'trends',
+    hiddenZoneIds: new Set<string>(),
+    hoveredZoneId: null,
     methodsOpen: false,
     infoCardOpen: false,
 

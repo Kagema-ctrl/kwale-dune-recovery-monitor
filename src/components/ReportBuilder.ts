@@ -60,6 +60,8 @@ export function createReportBuilder(controller: AppController): ReportBuilder {
     REPORT_SECTIONS.filter((s) => s.default).map((s) => s.id),
   );
   let lastSnapshot: StatusSnapshot | null = null;
+  /** Author's replacement for the generated map title; empty means generated. */
+  let mapTitleOverride = '';
   /** index:year -> surface, or null once a fetch came back empty. */
   const surfaceCache = new Map<string, IndexSurface | null>();
   const surfacePending = new Set<string>();
@@ -161,6 +163,12 @@ export function createReportBuilder(controller: AppController): ReportBuilder {
     const colors: Record<string, string> = {};
     for (const zone of drawnZones(state)) colors[zone.id] = zone.color;
 
+    const allZones = drawnZones(state).map((z) => ({
+      id: z.id,
+      name: z.name,
+      type: z.type,
+    }));
+
     const main = surfaceFor(index, year);
     const baselineYear = baselineYearFor();
     const baseline =
@@ -175,6 +183,15 @@ export function createReportBuilder(controller: AppController): ReportBuilder {
       scenes: scenesFor(year),
       zoneColors: colors,
       sections,
+      allZones,
+      mapTitleOverride,
+      changeSurfaces:
+        type === 'change'
+          ? [
+              surfaceFor(index, fromYear ?? state.years[0]),
+              surfaceFor(index, toYear ?? state.year),
+            ].map((s2) => (s2 ? { geojson: s2.geojson, classes: s2.classes } : null))
+          : undefined,
     };
   }
 
@@ -340,6 +357,28 @@ export function createReportBuilder(controller: AppController): ReportBuilder {
         ]),
       );
     }
+
+    // ---- map title override ----------------------------------------------
+    const titleField = el('input', {
+      type: 'text',
+      id: 'rb-map-title',
+      placeholder: 'Generated automatically',
+    }) as HTMLInputElement;
+    titleField.value = mapTitleOverride;
+    titleField.addEventListener('input', () => {
+      mapTitleOverride = titleField.value;
+      renderPreview();
+    });
+    nodes.push(
+      el('div', { class: 'report-fieldset' }, [
+        el('label', { class: 'label', for: 'rb-map-title', text: 'Map title' }),
+        titleField,
+        el('p', {
+          class: 'hint',
+          text: 'Leave blank to use the title built from the zones, index and years.',
+        }),
+      ]),
+    );
 
     // ---- index -----------------------------------------------------------
     nodes.push(

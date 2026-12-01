@@ -1,0 +1,17 @@
+
+  [32m[1mVITE[22m v5.4.21[39m  [2mready in [0m[1m431[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5213[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2m11:24:46 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/state/appState.ts[22m
+[2m11:24:46 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/state/controller.ts[22m
+[2m11:28:16 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/charts/trends.ts[22m
+[2m11:28:16 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/charts/recovery.ts[22m
+[2m11:28:43 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/components/TrendsTab.ts[22m
+[2m11:28:43 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/components/RecoveryTab.ts[22m
+[2m11:28:56 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/components/RecoveryTab.ts[22m
+[2m11:29:26 AM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/styles/components.css[22m
+[2m11:31:48 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/components/AnalysisPanel.ts[22m
+[2m11:36:14 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/charts/trends.ts[22m
+[2m11:36:14 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/charts/recovery.ts[22m
+[2m11:36:14 AM[22m [36m[1m[vite][22m[39m [32mpage reload [39m[2msrc/charts/reportFigures.ts[22m

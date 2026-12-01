@@ -136,6 +136,7 @@ export function statusTimeSeriesChart(
     },
     x: {
       label: 'Year',
+      interval: 1,
       tickFormat: (d: number) => String(d),
       // Hard stop at the status year: later years are not drawn at all.
       domain: [snapshot.firstYear, snapshot.statusYear],

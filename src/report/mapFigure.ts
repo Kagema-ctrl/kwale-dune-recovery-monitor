@@ -14,12 +14,8 @@ import type { SurfaceClass } from '../services/IndexService';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export interface LngLatBounds {
-  west: number;
-  south: number;
-  east: number;
-  north: number;
-}
+export type { LngLatBounds } from './cartography';
+import type { LngLatBounds } from './cartography';
 
 export interface MapFigureOptions {
   width: number;
