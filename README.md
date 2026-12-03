@@ -6,6 +6,12 @@ natural reference forests, 2000 onwards.
 
 **Live site:** https://kagema-ctrl.github.io/kwale-dune-recovery-monitor/
 
+**Client copy:** the handed-over version of this project lives at
+https://github.com/mzaroiddy-web/kwale-dune-recovery-monitor — it runs its own
+monthly update against Google Cloud project `environmental-audit-499215` and is
+deployed separately on Vercel. This repository and everything in `kagemagee` are
+unaffected and continue to run independently.
+
 - Analysis engine: Google Earth Engine, run monthly by GitHub Actions.
 - Front end: Vite + TypeScript + Leaflet, no UI framework, deployed to GitHub Pages.
 - No server and no paid cloud services: the engine commits plain JSON, the site reads it.
